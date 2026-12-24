@@ -1,0 +1,22 @@
+# Environment variables (never commit real secrets)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Dependencies & build artifacts
+node_modules/
+.next/
+out/
+dist/
+build/
+.vercel/
+
+# Python (if used for auxiliary tooling)
+__pycache__/
+.venv/
+
+# OS & logs
+.DS_Store
+Thumbs.db
+*.log
