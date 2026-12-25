@@ -108,7 +108,7 @@ Tiga skenario utama yang disiapkan untuk demonstrasi dan pengujian mandiri (*smo
 
 ## License & Acknowledgments
 
-- **Lisensi:** Dirilis di bawah [MIT License](./LICENSE).
+- **Lisensi:** Dirilis di bawah [GNU Affero General Public License v3.0 (AGPL-3.0)](./LICENSE).
 - **Tim Nambo Line (Universitas Indonesia):**
   - Maulana Farrel Arvindra
   - Ahsan Rifqi Prasetyo
