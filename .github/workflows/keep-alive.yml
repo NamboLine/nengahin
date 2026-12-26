@@ -1,0 +1,19 @@
+name: Keep Supabase Alive
+
+on:
+  schedule:
+    - cron: "0 2 */2 * *" # Jalan otomatis tiap 2 hari pukul 09.00 WIB (02.00 UTC)
+  workflow_dispatch: # Bisa dijalankan manual dari tab Actions
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Nengahin Health Endpoint
+        run: |
+          response=$(curl --fail --silent --show-error https://nengahin.vercel.app/api/health)
+          echo "$response"
+          echo "$response" | grep -q '"status":"ok"'
