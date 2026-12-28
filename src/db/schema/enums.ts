@@ -70,3 +70,16 @@ export const evidenceRequesterEnum = pgEnum("evidence_requester", [
   "AGENT",
   "MODERATOR",
 ]);
+
+export const agentRunStatusEnum = pgEnum("agent_run_status", [
+  "RUNNING",
+  "COMPLETED",
+  "AWAITING_EVIDENCE",
+  "FAILED",
+  "TIMED_OUT",
+]);
+
+export const factResponseEnum = pgEnum("fact_response_type", [
+  "CONFIRMED",
+  "DISPUTED",
+]);
