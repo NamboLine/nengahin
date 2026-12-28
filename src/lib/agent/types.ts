@@ -16,11 +16,17 @@ export type DisputeCategory =
 export type EvidenceStage =
   | "LISTING"
   | "PACKING"
-  | "SHIPMENT"
-  | "RECEIPT"
-  | "RETURN";
+  | "SHIPPING"
+  | "RECEIVING"
+  | "RETURN_SENT"
+  | "RETURN_RECEIVED";
 
-export type EvidenceMediaType = "IMAGE" | "VIDEO" | "DOCUMENT" | "TEXT";
+export type EvidenceMediaType =
+  | "PHOTO"
+  | "VIDEO"
+  | "SHIPPING_LABEL"
+  | "WEIGHT_PHOTO"
+  | "DOCUMENT";
 
 export type PartyRole = "BUYER" | "SELLER" | "COURIER" | "MODERATOR" | "SYSTEM";
 
@@ -61,7 +67,7 @@ export interface EvidenceAttachment {
   id: string;
   stage: EvidenceStage;
   mediaType: EvidenceMediaType;
-  url: string;
+  storagePath: string;
   mimeType: string;
   fileSizeBytes?: number;
   caption?: string;
@@ -91,7 +97,6 @@ export interface OrderItem {
 
 export interface OrderRecord {
   orderId: string;
-  listingId: string;
   buyerId: string;
   sellerId: string;
   items: OrderItem[];
@@ -141,10 +146,12 @@ export interface ShipmentTracking {
 }
 
 export interface ReturnPolicyChunk {
-  policyId: string;
+  id: string;
+  clauseCode: string;
   title: string;
-  section: string;
   content: string;
+  category: string;
+  policyVersion: string;
   relevanceScore?: number;
 }
 
@@ -225,7 +232,7 @@ export interface AuditLogEntry {
  */
 export interface AgentDataProvider {
   getOrder(orderId: string): Promise<OrderRecord | null>;
-  getListingSnapshot(listingId: string): Promise<ListingSnapshot | null>;
+  getListingSnapshots(orderId: string): Promise<ListingSnapshot[]>;
   getPackingEvidence(orderId: string): Promise<PackingEvidence | null>;
   getShipmentTracking(orderId: string): Promise<ShipmentTracking | null>;
   searchReturnPolicy(

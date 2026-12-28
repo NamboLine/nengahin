@@ -92,16 +92,18 @@ export const DisputeCategorySchema = z.enum([
 export const EvidenceStageSchema = z.enum([
   "LISTING",
   "PACKING",
-  "SHIPMENT",
-  "RECEIPT",
-  "RETURN",
+  "SHIPPING",
+  "RECEIVING",
+  "RETURN_SENT",
+  "RETURN_RECEIVED",
 ]);
 
 export const EvidenceMediaTypeSchema = z.enum([
-  "IMAGE",
+  "PHOTO",
   "VIDEO",
+  "SHIPPING_LABEL",
+  "WEIGHT_PHOTO",
   "DOCUMENT",
-  "TEXT",
 ]);
 
 export const PartyRoleSchema = z.enum([
@@ -117,7 +119,7 @@ export const EvidenceAttachmentSchema = z
     id: z.string().min(1),
     stage: EvidenceStageSchema,
     mediaType: EvidenceMediaTypeSchema,
-    url: z.url(),
+    storagePath: z.string().min(1),
     mimeType: z.string().refine((v) => ALLOWED_EVIDENCE_MIME_TYPES.has(v), {
       message: "MIME type berkas bukti tidak didukung",
     }),
@@ -129,7 +131,7 @@ export const EvidenceAttachmentSchema = z
   .superRefine((val, ctx) => {
     if (val.fileSizeBytes === undefined) return;
     const limit =
-      val.mediaType === "IMAGE" ? MAX_IMAGE_BYTES : MAX_MEDIA_BYTES;
+      val.mediaType === "PHOTO" || val.mediaType === "SHIPPING_LABEL" || val.mediaType === "WEIGHT_PHOTO" ? MAX_IMAGE_BYTES : MAX_MEDIA_BYTES;
     if (val.fileSizeBytes > limit) {
       ctx.addIssue({
         code: "custom",
