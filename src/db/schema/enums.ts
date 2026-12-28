@@ -26,3 +26,47 @@ export const shipmentStatusEnum = pgEnum("shipment_status", [
   "DELIVERED",
   "LOST",
 ]);
+
+export const caseTypeEnum = pgEnum("case_type", [
+  "BUYER_COMPLAINT",
+  "SELLER_RETURN_DISPUTE",
+]);
+
+export const caseStatusEnum = pgEnum("case_status", [
+  "OPEN",
+  "INVESTIGATING",
+  "AWAITING_EVIDENCE",
+  "GATE_1_REVIEW",
+  "GATE_2_MODERATOR",
+  "RESOLVED",
+  "REJECTED",
+]);
+
+export const evidenceStageEnum = pgEnum("evidence_stage", [
+  "LISTING",
+  "PACKING",
+  "SHIPPING",
+  "RECEIVING",
+  "RETURN_SENT",
+  "RETURN_RECEIVED",
+]);
+
+export const evidenceTypeEnum = pgEnum("evidence_type", [
+  "PHOTO",
+  "VIDEO",
+  "SHIPPING_LABEL",
+  "WEIGHT_PHOTO",
+  "DOCUMENT",
+]);
+
+export const evidenceRequestStatusEnum = pgEnum("evidence_request_status", [
+  "PENDING",
+  "FULFILLED",
+  "EXPIRED",
+  "CANCELLED",
+]);
+
+export const evidenceRequesterEnum = pgEnum("evidence_requester", [
+  "AGENT",
+  "MODERATOR",
+]);
