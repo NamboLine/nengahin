@@ -54,13 +54,16 @@ cp .env.example .env.local
 
 | Variabel | Deskripsi |
 | --- | --- |
+| `DATABASE_URL` | Connection string Supabase PostgreSQL (Transaction Pooler port `6543` untuk runtime aplikasi) |
+| `DIRECT_URL` | Connection string Supabase PostgreSQL (Session Pooler port `5432` untuk `drizzle-kit push`/migrasi) |
+| `SUPABASE_URL` | URL project Supabase (khusus server-side, jangan gunakan prefix `NEXT_PUBLIC_`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Service role key Supabase untuk akses Storage (khusus server-side, jangan gunakan prefix `NEXT_PUBLIC_`) |
+| `SUPABASE_STORAGE_BUCKET` | Nama bucket Supabase Storage untuk berkas bukti (default: `evidence`) |
 | `LLM_API_KEY` | API key Gemini (khusus server-side, jangan gunakan prefix `NEXT_PUBLIC_`) |
 | `LLM_MODEL` | Model LLM utama (default: `gemini-3.5-flash-lite`) |
-| `LLM_FALLBACK_MODEL` | Model cadangan saat terjadi *rate limit* (`429`) |
-| `DATABASE_URL` | Connection string PostgreSQL |
-| `STORAGE_BUCKET_URL` | URL bucket penyimpanan berkas bukti |
+| `LLM_FALLBACK_MODEL` | Model cadangan saat terjadi *rate limit* (`429`) (default: `gemini-3.1-flash-lite`) |
 | `AGENT_MAX_STEPS` | Batas maksimum iterasi *custom agent loop* (default: `8`) |
-| `RATE_LIMIT_PER_HOUR` | Batas permintaan investigasi agen per jam per IP |
+| `RATE_LIMIT_PER_HOUR` | Batas permintaan investigasi agen per jam per IP (default: `20`) |
 
 ---
 
