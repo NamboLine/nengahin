@@ -1,10 +1,12 @@
 import {
+  foreignKey,
   integer,
   jsonb,
   pgTable,
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
   vector,
@@ -17,19 +19,23 @@ import {
   factResponseEnum,
 } from "./enums";
 
-export const agentRuns = pgTable("agent_runs", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  caseId: uuid("case_id")
-    .notNull()
-    .references(() => cases.id, { onDelete: "cascade" }),
-  status: agentRunStatusEnum("status").notNull().default("RUNNING"),
-  stopReason: text("stop_reason"),
-  stepCount: integer("step_count").notNull().default(0),
-  startedAt: timestamp("started_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  endedAt: timestamp("ended_at", { withTimezone: true }),
-});
+export const agentRuns = pgTable(
+  "agent_runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    caseId: uuid("case_id")
+      .notNull()
+      .references(() => cases.id, { onDelete: "cascade" }),
+    status: agentRunStatusEnum("status").notNull().default("RUNNING"),
+    stopReason: text("stop_reason"),
+    stepCount: integer("step_count").notNull().default(0),
+    startedAt: timestamp("started_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [unique("agent_runs_id_case_uniq").on(t.id, t.caseId)]
+);
 
 export const agentTraces = pgTable(
   "agent_traces",
@@ -56,24 +62,34 @@ export const agentTraces = pgTable(
   (t) => [uniqueIndex("agent_traces_run_step_uniq").on(t.runId, t.stepNumber)]
 );
 
-export const caseFacts = pgTable("case_facts", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  caseId: uuid("case_id")
-    .notNull()
-    .references(() => cases.id, { onDelete: "cascade" }),
-  runId: uuid("run_id")
-    .notNull()
-    .references(() => agentRuns.id, { onDelete: "cascade" }),
-  evidenceId: uuid("evidence_id").references(() => evidenceFiles.id, {
-    onDelete: "set null",
-  }),
-  stage: evidenceStageEnum("stage").notNull(),
-  statement: text("statement").notNull(),
-  sourceRef: text("source_ref").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-});
+export const caseFacts = pgTable(
+  "case_facts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    caseId: uuid("case_id")
+      .notNull()
+      .references(() => cases.id, { onDelete: "cascade" }),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => agentRuns.id, { onDelete: "cascade" }),
+    evidenceId: uuid("evidence_id").references(() => evidenceFiles.id, {
+      onDelete: "set null",
+    }),
+    stage: evidenceStageEnum("stage").notNull(),
+    statement: text("statement").notNull(),
+    sourceRef: text("source_ref").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.runId, t.caseId],
+      foreignColumns: [agentRuns.id, agentRuns.caseId],
+      name: "case_facts_run_case_fk",
+    }).onDelete("cascade"),
+  ]
+);
 
 export const factResponses = pgTable(
   "fact_responses",
@@ -115,7 +131,15 @@ export const caseFiles = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (t) => [uniqueIndex("case_files_case_version_uniq").on(t.caseId, t.version)]
+  (t) => [
+    uniqueIndex("case_files_case_version_uniq").on(t.caseId, t.version),
+    unique("case_files_id_case_uniq").on(t.id, t.caseId),
+    foreignKey({
+      columns: [t.runId, t.caseId],
+      foreignColumns: [agentRuns.id, agentRuns.caseId],
+      name: "case_files_run_case_fk",
+    }).onDelete("cascade"),
+  ]
 );
 
 export const policyChunks = pgTable(

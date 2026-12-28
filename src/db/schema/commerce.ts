@@ -74,7 +74,7 @@ export const shipments = pgTable("shipments", {
     .notNull()
     .references(() => orders.id, { onDelete: "cascade" }),
   direction: shipmentDirectionEnum("direction").notNull(),
-  trackingNumber: text("tracking_number").notNull().unique(),
+  trackingNumber: text("tracking_number").unique(),
   courierName: text("courier_name").notNull(),
   packedWeightGrams: integer("packed_weight_grams"),
   status: shipmentStatusEnum("status").notNull().default("PENDING"),

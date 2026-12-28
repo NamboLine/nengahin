@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  foreignKey,
   integer,
   jsonb,
   pgTable,
@@ -47,6 +48,11 @@ export const caseDecisions = pgTable(
     uniqueIndex("case_decisions_final_case_uniq")
       .on(t.caseId)
       .where(sql`${t.isFinal} = true`),
+    foreignKey({
+      columns: [t.caseFileId, t.caseId],
+      foreignColumns: [caseFiles.id, caseFiles.caseId],
+      name: "case_decisions_file_case_fk",
+    }),
   ]
 );
 
