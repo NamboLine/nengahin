@@ -83,3 +83,30 @@ export const factResponseEnum = pgEnum("fact_response_type", [
   "CONFIRMED",
   "DISPUTED",
 ]);
+
+export const decisionTypeEnum = pgEnum("decision_type", [
+  "FULL_REFUND",
+  "PARTIAL_REFUND",
+  "RESEND",
+  "REJECT",
+  "REQUEST_MORE_EVIDENCE",
+]);
+
+export const sandboxActionTypeEnum = pgEnum("sandbox_action_type", [
+  "REFUND_PAYOUT",
+  "COURIER_CLAIM",
+]);
+
+export const sandboxActionStatusEnum = pgEnum("sandbox_action_status", [
+  "PENDING",
+  "EXECUTED",
+  "FAILED",
+]);
+
+export const actorTypeEnum = pgEnum("actor_type", [
+  "AGENT",
+  "BUYER",
+  "SELLER",
+  "MODERATOR",
+  "SYSTEM",
+]);
