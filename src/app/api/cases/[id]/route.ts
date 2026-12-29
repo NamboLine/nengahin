@@ -115,36 +115,30 @@ export async function GET(
       }
     }
 
-    const [
-      orderItemRows,
-      caseItemRows,
-      messageRows,
-      shipmentRows,
-      requestRows,
-      evidenceRows,
-      runRows,
-      factRows,
-      fileRows,
-      decisionRows,
-      auditRows,
-    ] = await Promise.all([
-      db
-        .select()
-        .from(orderItems)
-        .where(eq(orderItems.orderId, orderRecord.id)),
-      db
-        .select()
-        .from(caseItems)
-        .where(eq(caseItems.caseId, caseRecord.id)),
-      db
-        .select()
-        .from(orderMessages)
-        .where(eq(orderMessages.orderId, orderRecord.id))
-        .orderBy(asc(orderMessages.sentAt)),
-      db
-        .select()
-        .from(shipments)
-        .where(eq(shipments.orderId, orderRecord.id)),
+    // Jalankan query dalam batch kecil (<= 4 paralel) agar tidak memicu pipelining
+    // pada satu socket Supavisor Transaction Pooler (port 6543) dengan prepare: false.
+    const [orderItemRows, caseItemRows, messageRows, shipmentRows] =
+      await Promise.all([
+        db
+          .select()
+          .from(orderItems)
+          .where(eq(orderItems.orderId, orderRecord.id)),
+        db
+          .select()
+          .from(caseItems)
+          .where(eq(caseItems.caseId, caseRecord.id)),
+        db
+          .select()
+          .from(orderMessages)
+          .where(eq(orderMessages.orderId, orderRecord.id))
+          .orderBy(asc(orderMessages.sentAt)),
+        db
+          .select()
+          .from(shipments)
+          .where(eq(shipments.orderId, orderRecord.id)),
+      ]);
+
+    const [requestRows, evidenceRows, runRows, factRows] = await Promise.all([
       db
         .select()
         .from(evidenceRequests)
@@ -170,6 +164,9 @@ export async function GET(
         .from(caseFacts)
         .where(eq(caseFacts.caseId, caseRecord.id))
         .orderBy(asc(caseFacts.createdAt)),
+    ]);
+
+    const [fileRows, decisionRows, auditRows] = await Promise.all([
       db
         .select()
         .from(caseFiles)
