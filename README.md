@@ -118,4 +118,5 @@ Seluruh akun demo menggunakan data sintetis (atau dapat langsung diakses lewat f
   - Amelinda Fedora Faragusti
   - Deodatus Kevin Sihaloho
 - Seluruh data transaksi, pengiriman, dan pembayaran dalam proyek ini adalah **data sintetis** dalam lingkungan simulasi (*sandbox*) tanpa menggunakan data pribadi nyata.
+- Foto bukti pada skenario demo adalah **gambar sintetis buatan AI**, bukan foto transaksi nyata.
 - Dibangun untuk **Tech League 2026** oleh Google Developer Group on Campus IPB University.
