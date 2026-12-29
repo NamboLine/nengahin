@@ -1,15 +1,15 @@
 import { config as loadEnv } from "dotenv";
-import {
-  investigateCase,
-  MockAgentDataProvider,
-  type CaseFileOutput,
-  type ComplaintInput,
-  type InvestigateCaseResult,
-} from "../src/lib/agent";
 
-// Muat .env.local terlebih dahulu (sesuai konvensi Next.js), fallback ke .env
+// Muat .env.local terlebih dahulu SEBELUM dynamic import db/agent
 loadEnv({ path: ".env.local" });
 loadEnv();
+
+import type {
+  AgentDataProvider,
+  CaseFileOutput,
+  ComplaintInput,
+  InvestigateCaseResult,
+} from "../src/lib/agent";
 
 interface DemoScenario {
   id: number;
@@ -238,17 +238,30 @@ async function main() {
     process.exit(1);
   }
 
-  const arg = process.argv[2];
-  const selectedId = arg ? Number.parseInt(arg, 10) : null;
+  const useDb = process.argv.includes("--db");
+  const numericArg = process.argv
+    .slice(2)
+    .find((a) => !a.startsWith("--"));
+  const selectedId = numericArg ? Number.parseInt(numericArg, 10) : null;
   const targets =
     selectedId && Number.isFinite(selectedId)
       ? SCENARIOS.filter((s) => s.id === selectedId)
       : SCENARIOS;
 
   if (targets.length === 0) {
-    console.error("Skenario tidak ditemukan. Gunakan argumen 1, 2, atau 3.");
+    console.error("Skenario tidak ditemukan. Gunakan argumen 1, 2, atau 3 (opsional: --db).");
     process.exit(1);
   }
+
+  const {
+    investigateCase,
+    MockAgentDataProvider,
+    DrizzleAgentDataProvider,
+  } = await import("../src/lib/agent");
+
+  console.log(
+    `Mode Data Provider: ${useDb ? "DrizzleAgentDataProvider (Supabase PostgreSQL)" : "MockAgentDataProvider (In-Memory)"}`
+  );
 
   let failedCount = 0;
 
@@ -257,7 +270,9 @@ async function main() {
     console.log(scenario.name);
     console.log("============================================================");
 
-    const provider = new MockAgentDataProvider();
+    const provider: AgentDataProvider = useDb
+      ? new DrizzleAgentDataProvider()
+      : new MockAgentDataProvider();
     try {
       const result = await investigateCase(scenario.input, provider);
       printCaseSummary(result.caseFile, result);
@@ -290,6 +305,7 @@ async function main() {
   if (failedCount > 0) {
     process.exit(1);
   }
+  process.exit(0);
 }
 
 main();
