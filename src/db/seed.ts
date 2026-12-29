@@ -4,6 +4,9 @@ import postgres from "postgres";
 import { hashPassword } from "../lib/password";
 import * as schema from "./schema";
 import { users } from "./schema";
+import { seedCases } from "./seed/cases";
+import { seedCommerce } from "./seed/commerce";
+import { seedPolicies } from "./seed/policies";
 
 config({ path: ".env.local" });
 
@@ -41,7 +44,7 @@ async function seed() {
   const db = drizzle(client, { schema });
 
   try {
-    const seeded = [];
+    const seededUsers = [];
 
     for (const user of DEMO_USERS) {
       const passwordHash = hashPassword(DEMO_PASSWORD);
@@ -71,11 +74,31 @@ async function seed() {
           storeName: users.storeName,
         });
 
-      seeded.push(row);
+      seededUsers.push(row);
     }
 
-    console.log("Berhasil seed 3 akun demo:");
-    console.table(seeded);
+    console.log("Berhasil seed 3 akun demo (users):");
+    console.table(seededUsers);
+
+    const buyer = seededUsers.find((u) => u.role === "BUYER");
+    const seller = seededUsers.find((u) => u.role === "SELLER");
+
+    if (!buyer || !seller) {
+      throw new Error("Akun demo BUYER atau SELLER tidak ditemukan setelah seed.");
+    }
+
+    await seedPolicies(db);
+    const commerce = await seedCommerce(db, {
+      buyerId: buyer.id,
+      sellerId: seller.id,
+    });
+    await seedCases(db, {
+      buyerId: buyer.id,
+      sellerId: seller.id,
+      commerce,
+    });
+
+    console.log("\nSeluruh data demo Nengahin berhasil di-seed secara idempotent!");
   } finally {
     await client.end();
   }
