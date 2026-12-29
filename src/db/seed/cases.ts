@@ -1,14 +1,26 @@
-import { createHash } from "node:crypto";
+import { and, inArray, notInArray } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type * as schema from "../schema";
-import { caseItems, cases, evidenceFiles } from "../schema";
+import {
+  agentRuns,
+  auditLogs,
+  caseDecisions,
+  caseItems,
+  cases,
+  evidenceFiles,
+  evidenceRequests,
+  notifications,
+} from "../schema";
 import type { SeededCommerceIds } from "./commerce";
+import type { GeneratedEvidenceAsset } from "./evidence-images";
 
 type SeedDb = PostgresJsDatabase<typeof schema>;
 
-function syntheticSha256(seedKey: string): string {
-  return createHash("sha256").update(`nengahin-demo:${seedKey}`).digest("hex");
-}
+const SEEDED_CASE_CODES = [
+  "CASE-DEMO-001",
+  "CASE-DEMO-002",
+  "CASE-DEMO-003",
+] as const;
 
 export async function seedCases(
   db: SeedDb,
@@ -16,12 +28,54 @@ export async function seedCases(
     buyerId: string;
     sellerId: string;
     commerce: SeededCommerceIds;
+    assets: Record<string, GeneratedEvidenceAsset>;
   }
 ) {
-  const { buyerId, sellerId, commerce } = params;
+  const { buyerId, sellerId, commerce, assets } = params;
 
   // =========================================================================
-  // 1. CASES (3 Skenario Demo Utama — siap dijalankan investigasi agen)
+  // 0. FULL DEMO RESET: Bersihkan keputusan final, run agen, permintaan bukti,
+  //    notifikasi, audit log, dan kasus tambahan yang dibuat selama gladi demo
+  //    pada ORD-001..ORD-005 agar data demo 100% siap dipakai ulang berkali-kali!
+  // =========================================================================
+  const existingDemoOrderCases = await db
+    .select({ id: cases.id, caseCode: cases.caseCode })
+    .from(cases)
+    .where(inArray(cases.orderId, commerce.allOrderIds));
+
+  const existingCaseIds = existingDemoOrderCases.map((c) => c.id);
+
+  if (existingCaseIds.length > 0) {
+    // Urutan penghapusan mematuhi FK: case_decisions harus dihapus sebelum agent_runs (case_files)
+    await db
+      .delete(caseDecisions)
+      .where(inArray(caseDecisions.caseId, existingCaseIds));
+    await db
+      .delete(agentRuns)
+      .where(inArray(agentRuns.caseId, existingCaseIds));
+    await db
+      .delete(evidenceRequests)
+      .where(inArray(evidenceRequests.caseId, existingCaseIds));
+    await db
+      .delete(notifications)
+      .where(inArray(notifications.caseId, existingCaseIds));
+    await db
+      .delete(auditLogs)
+      .where(inArray(auditLogs.caseId, existingCaseIds));
+
+    // Hapus kasus baru non-seed (misal yang dibuka saat demo pada ORD-004 / ORD-005)
+    await db
+      .delete(cases)
+      .where(
+        and(
+          inArray(cases.orderId, commerce.allOrderIds),
+          notInArray(cases.caseCode, [...SEEDED_CASE_CODES])
+        )
+      );
+  }
+
+  // =========================================================================
+  // 1. CASES (3 Skenario Demo Utama — direset bersih ke status OPEN)
   // =========================================================================
   const [case1] = await db
     .insert(cases)
@@ -116,7 +170,7 @@ export async function seedCases(
       status: cases.status,
     });
 
-  console.log("\nBerhasil seed 3 kasus sengketa demo (cases):");
+  console.log("\nBerhasil reset & seed 3 kasus sengketa demo (cases):");
   console.table([case1, case2, case3]);
 
   // =========================================================================
@@ -157,8 +211,17 @@ export async function seedCases(
   }
 
   // =========================================================================
-  // 3. EVIDENCE FILES (Bukti awal packing penjual & penerimaan pembeli)
+  // 3. EVIDENCE FILES (Mengacu pada file PNG asli di Supabase Storage + caption netral)
   // =========================================================================
+  const ev1Pack = assets["EV-001-PACK-1"];
+  const ev1Buy1 = assets["EV-001-BUYER-1"];
+  const ev1Buy2 = assets["EV-001-BUYER-2"];
+  const ev2Pack = assets["EV-002-PACK-1"];
+  const ev2Buy1 = assets["EV-002-BUYER-1"];
+  const ev2Buy2 = assets["EV-002-BUYER-2"];
+  const ev3Buy1 = assets["EV-003-BUYER-1"];
+  const ev4Pack = assets["EV-004-PACK-1"];
+
   const evidenceToSeed = [
     // --- Skenario 1 (ORD-001 / CASE-DEMO-001) ---
     {
@@ -168,16 +231,14 @@ export async function seedCases(
       uploadedById: sellerId,
       stage: "PACKING" as const,
       evidenceType: "WEIGHT_PHOTO" as const,
-      storagePath: "evidence/ord-001/packing-weight-600g.jpg",
-      mimeType: "image/jpeg",
-      sizeBytes: 245_120,
-      sha256: syntheticSha256("EV-001-PACK-1"),
+      storagePath: ev1Pack.storagePath,
+      mimeType: ev1Pack.mimeType,
+      sizeBytes: ev1Pack.sizeBytes,
+      sha256: ev1Pack.sha256,
       aiExtractedJson: {
         externalRefId: "EV-001-PACK-1",
-        caption:
-          "Timbangan paket menunjukkan 600 gram sebelum serah terima kurir.",
-        sellerNotes:
-          "TWS dan Powerbank sudah dicek lengkap dan dibungkus bubble wrap.",
+        caption: "Foto paket di atas timbangan digital sebelum diserahkan ke kurir.",
+        sellerNotes: "Pesanan sudah dikemas dan ditimbang sebelum pickup kurir.",
         recordedWeightGrams: 600,
       },
       uploadedAt: new Date("2026-12-20T13:00:00Z"),
@@ -189,14 +250,13 @@ export async function seedCases(
       uploadedById: buyerId,
       stage: "RECEIVING" as const,
       evidenceType: "PHOTO" as const,
-      storagePath: "evidence/ord-001/buyer-unboxing-missing-pb.jpg",
-      mimeType: "image/jpeg",
-      sizeBytes: 312_480,
-      sha256: syntheticSha256("EV-001-BUYER-1"),
+      storagePath: ev1Buy1.storagePath,
+      mimeType: ev1Buy1.mimeType,
+      sizeBytes: ev1Buy1.sizeBytes,
+      sha256: ev1Buy1.sha256,
       aiExtractedJson: {
         externalRefId: "EV-001-BUYER-1",
-        caption:
-          "Foto isi paket saat dibuka: hanya ada 1 kotak Earbuds Wireless Pro, tidak ada Powerbank.",
+        caption: "Foto kondisi isi dus saat baru dibuka di rumah.",
       },
       uploadedAt: new Date("2026-12-21T14:30:00Z"),
     },
@@ -207,14 +267,13 @@ export async function seedCases(
       uploadedById: buyerId,
       stage: "RECEIVING" as const,
       evidenceType: "SHIPPING_LABEL" as const,
-      storagePath: "evidence/ord-001/buyer-label-jne.jpg",
-      mimeType: "image/jpeg",
-      sizeBytes: 198_300,
-      sha256: syntheticSha256("EV-001-BUYER-2"),
+      storagePath: ev1Buy2.storagePath,
+      mimeType: ev1Buy2.mimeType,
+      sizeBytes: ev1Buy2.sizeBytes,
+      sha256: ev1Buy2.sha256,
       aiExtractedJson: {
         externalRefId: "EV-001-BUYER-2",
-        caption:
-          "Foto label resi JNE001DEMO pada paket yang diterima pembeli, lakban samping tampak pernah dibuka ulang.",
+        caption: "Foto stiker resi dan bagian lakban paket.",
       },
       uploadedAt: new Date("2026-12-21T14:31:00Z"),
     },
@@ -227,15 +286,14 @@ export async function seedCases(
       uploadedById: sellerId,
       stage: "PACKING" as const,
       evidenceType: "PHOTO" as const,
-      storagePath: "evidence/ord-002/packing-box-sealed.jpg",
-      mimeType: "image/jpeg",
-      sizeBytes: 221_900,
-      sha256: syntheticSha256("EV-002-PACK-1"),
+      storagePath: ev2Pack.storagePath,
+      mimeType: ev2Pack.mimeType,
+      sizeBytes: ev2Pack.sizeBytes,
+      sha256: ev2Pack.sha256,
       aiExtractedJson: {
         externalRefId: "EV-002-PACK-1",
-        caption:
-          "Dus sepatu sudah dilakban dan ditempel resi (isi sepatu tidak difoto sebelum ditutup).",
-        sellerNotes: "Sepatu Sneakers sudah dikemas dalam dus original.",
+        caption: "Foto paket dus sepatu siap dikirim ke kurir.",
+        sellerNotes: "Sepatu sudah dikemas dalam dus.",
         recordedWeightGrams: 600,
       },
       uploadedAt: new Date("2026-12-20T14:00:00Z"),
@@ -247,14 +305,13 @@ export async function seedCases(
       uploadedById: buyerId,
       stage: "RECEIVING" as const,
       evidenceType: "PHOTO" as const,
-      storagePath: "evidence/ord-002/buyer-wrong-shoe-red-40.jpg",
-      mimeType: "image/jpeg",
-      sizeBytes: 334_100,
-      sha256: syntheticSha256("EV-002-BUYER-1"),
+      storagePath: ev2Buy1.storagePath,
+      mimeType: ev2Buy1.mimeType,
+      sizeBytes: ev2Buy1.sizeBytes,
+      sha256: ev2Buy1.sha256,
       aiExtractedJson: {
         externalRefId: "EV-002-BUYER-1",
-        caption:
-          "Foto jelas sepatu yang diterima: warna merah dengan tag ukuran EU 40 di lidah sepatu.",
+        caption: "Foto sepatu dan tag ukuran di lidah sepatu yang saya terima.",
       },
       uploadedAt: new Date("2026-12-21T15:30:00Z"),
     },
@@ -265,20 +322,18 @@ export async function seedCases(
       uploadedById: buyerId,
       stage: "RECEIVING" as const,
       evidenceType: "SHIPPING_LABEL" as const,
-      storagePath: "evidence/ord-002/buyer-label-sicepat.jpg",
-      mimeType: "image/jpeg",
-      sizeBytes: 184_550,
-      sha256: syntheticSha256("EV-002-BUYER-2"),
+      storagePath: ev2Buy2.storagePath,
+      mimeType: ev2Buy2.mimeType,
+      sizeBytes: ev2Buy2.sizeBytes,
+      sha256: ev2Buy2.sha256,
       aiExtractedJson: {
         externalRefId: "EV-002-BUYER-2",
-        caption:
-          "Foto label resi SCP002DEMO pada dus sepatu yang masih utuh dan rapi.",
+        caption: "Foto label pengiriman pada bagian luar dus.",
       },
       uploadedAt: new Date("2026-12-21T15:31:00Z"),
     },
 
     // --- Skenario 3 (ORD-003 / CASE-DEMO-003) ---
-    // Tanpa foto packing penjual; pembeli hanya unggah 1 foto gelap/buram
     {
       id: "44444444-4444-4444-8444-000000000301",
       orderId: commerce.ord003.orderId,
@@ -286,18 +341,49 @@ export async function seedCases(
       uploadedById: buyerId,
       stage: "RECEIVING" as const,
       evidenceType: "PHOTO" as const,
-      storagePath: "evidence/ord-003/buyer-blurry-dark.jpg",
-      mimeType: "image/jpeg",
-      sizeBytes: 96_400,
-      sha256: syntheticSha256("EV-003-BUYER-1"),
+      storagePath: ev3Buy1.storagePath,
+      mimeType: ev3Buy1.mimeType,
+      sizeBytes: ev3Buy1.sizeBytes,
+      sha256: ev3Buy1.sha256,
       aiExtractedJson: {
         externalRefId: "EV-003-BUYER-1",
-        caption:
-          "Foto sangat buram dan gelap, objek tidak terlihat jelas dan label resi tidak tampak.",
+        caption: "Foto barang yang sampai.",
       },
       uploadedAt: new Date("2026-12-21T13:00:00Z"),
     },
+
+    // --- Pesanan Bebas Kasus ORD-004 (Bukti Packing Awal Penjual) ---
+    {
+      id: "44444444-4444-4444-8444-000000000401",
+      orderId: commerce.ord004.orderId,
+      caseId: null,
+      uploadedById: sellerId,
+      stage: "PACKING" as const,
+      evidenceType: "WEIGHT_PHOTO" as const,
+      storagePath: ev4Pack.storagePath,
+      mimeType: ev4Pack.mimeType,
+      sizeBytes: ev4Pack.sizeBytes,
+      sha256: ev4Pack.sha256,
+      aiExtractedJson: {
+        externalRefId: "EV-004-PACK-1",
+        caption: "Foto timbangan paket keyboard sebelum diserahkan ke kurir.",
+        sellerNotes: "Unit keyboard K68 sudah ditimbang sebelum pickup.",
+        recordedWeightGrams: 750,
+      },
+      uploadedAt: new Date("2026-12-22T13:30:00Z"),
+    },
   ];
+
+  // Hapus evidence_files tambahan yang diunggah saat gladi demo pada ORD-001..005
+  const seededEvidenceIds = evidenceToSeed.map((e) => e.id);
+  await db
+    .delete(evidenceFiles)
+    .where(
+      and(
+        inArray(evidenceFiles.orderId, commerce.allOrderIds),
+        notInArray(evidenceFiles.id, seededEvidenceIds)
+      )
+    );
 
   for (const ev of evidenceToSeed) {
     await db
@@ -308,6 +394,7 @@ export async function seedCases(
         set: {
           orderId: ev.orderId,
           caseId: ev.caseId,
+          requestId: null,
           uploadedById: ev.uploadedById,
           stage: ev.stage,
           evidenceType: ev.evidenceType,
@@ -322,7 +409,7 @@ export async function seedCases(
   }
 
   console.log(
-    `Berhasil seed ${caseItemsToSeed.length} case_items dan ${evidenceToSeed.length} metadata evidence_files.`
+    `Berhasil seed ${caseItemsToSeed.length} case_items dan ${evidenceToSeed.length} evidence_files ber-PNG asli.`
   );
 
   return [case1, case2, case3];
