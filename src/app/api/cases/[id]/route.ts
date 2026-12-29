@@ -11,6 +11,7 @@ import {
   caseFiles,
   caseItems,
   casePolicyRefs,
+  cases,
   evidenceFiles,
   evidenceRequests,
   factResponses,
@@ -26,12 +27,37 @@ import {
   requireUser,
   type SessionUser,
   toAuthErrorResponse,
+  type UserRole,
 } from "@/lib/auth";
 import {
   assertOrderAccess,
   findCaseWithOrderByIdOrCode,
   loadUsersByIds,
 } from "@/lib/case-access";
+
+const SENSITIVE_AUDIT_KEYS = new Set([
+  "ip",
+  "clientIp",
+  "forwardedFor",
+  "userAgent",
+]);
+
+function sanitizeAuditDetails(
+  details: Record<string, unknown>,
+  viewerRole: UserRole
+): Record<string, unknown> {
+  if (viewerRole === "MODERATOR") {
+    return details;
+  }
+
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(details)) {
+    if (!SENSITIVE_AUDIT_KEYS.has(key)) {
+      cleaned[key] = value;
+    }
+  }
+  return cleaned;
+}
 
 export async function GET(
   _request: Request,
@@ -59,39 +85,60 @@ export async function GET(
       );
     }
 
-    const { caseRecord, orderRecord } = found;
+    let { caseRecord } = found;
+    const { orderRecord } = found;
     assertOrderAccess(user, orderRecord);
 
-    const [
-      orderItemRows,
-      caseItemRows,
-      messageRows,
-      shipmentRows,
-      requestRows,
-      evidenceRows,
-      runRows,
-      factRows,
-      fileRows,
-      decisionRows,
-      auditRows,
-    ] = await Promise.all([
-      db
-        .select()
-        .from(orderItems)
-        .where(eq(orderItems.orderId, orderRecord.id)),
-      db
-        .select()
-        .from(caseItems)
-        .where(eq(caseItems.caseId, caseRecord.id)),
-      db
-        .select()
-        .from(orderMessages)
-        .where(eq(orderMessages.orderId, orderRecord.id))
-        .orderBy(asc(orderMessages.sentAt)),
-      db
-        .select()
-        .from(shipments)
-        .where(eq(shipments.orderId, orderRecord.id)),
+    // Otomatis majukan Gate 1 ke Gate 2 apabila tenggat Gate 1 sudah berakhir
+    if (
+      caseRecord.status === "GATE_1_REVIEW" &&
+      caseRecord.gate1DueAt !== null &&
+      Date.now() >= caseRecord.gate1DueAt.getTime()
+    ) {
+      const [promoted] = await db
+        .update(cases)
+        .set({ status: "GATE_2_MODERATOR" })
+        .where(eq(cases.id, caseRecord.id))
+        .returning();
+
+      if (promoted) {
+        caseRecord = promoted;
+        await db.insert(auditLogs).values({
+          caseId: caseRecord.id,
+          actorType: "SYSTEM",
+          actorId: null,
+          action: "GATE1_EXPIRED_AUTO_ADVANCE",
+          detailsJson: {
+            gate1DueAt: promoted.gate1DueAt?.toISOString() ?? null,
+          },
+        });
+      }
+    }
+
+    // Jalankan query dalam batch kecil (<= 4 paralel) agar tidak memicu pipelining
+    // pada satu socket Supavisor Transaction Pooler (port 6543) dengan prepare: false.
+    const [orderItemRows, caseItemRows, messageRows, shipmentRows] =
+      await Promise.all([
+        db
+          .select()
+          .from(orderItems)
+          .where(eq(orderItems.orderId, orderRecord.id)),
+        db
+          .select()
+          .from(caseItems)
+          .where(eq(caseItems.caseId, caseRecord.id)),
+        db
+          .select()
+          .from(orderMessages)
+          .where(eq(orderMessages.orderId, orderRecord.id))
+          .orderBy(asc(orderMessages.sentAt)),
+        db
+          .select()
+          .from(shipments)
+          .where(eq(shipments.orderId, orderRecord.id)),
+      ]);
+
+    const [requestRows, evidenceRows, runRows, factRows] = await Promise.all([
       db
         .select()
         .from(evidenceRequests)
@@ -117,6 +164,9 @@ export async function GET(
         .from(caseFacts)
         .where(eq(caseFacts.caseId, caseRecord.id))
         .orderBy(asc(caseFacts.createdAt)),
+    ]);
+
+    const [fileRows, decisionRows, auditRows] = await Promise.all([
       db
         .select()
         .from(caseFiles)
@@ -274,6 +324,7 @@ export async function GET(
           })),
           auditLogs: auditRows.map((log) => ({
             ...log,
+            detailsJson: sanitizeAuditDetails(log.detailsJson, user.role),
             actor: log.actorId ? (userMap.get(log.actorId) ?? null) : null,
           })),
         },

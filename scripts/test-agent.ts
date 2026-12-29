@@ -273,8 +273,65 @@ async function main() {
     const provider: AgentDataProvider = useDb
       ? new DrizzleAgentDataProvider()
       : new MockAgentDataProvider();
+
+    let scenarioInput = scenario.input;
+    if (useDb) {
+      // Pada mode --db, baca bukti RECEIVING asli (PNG di Supabase Storage + caption netral) dari PostgreSQL!
+      const { db } = await import("../src/db");
+      const { cases, evidenceFiles, orders } = await import("../src/db/schema");
+      const { and, asc, eq, ne, or } = await import("drizzle-orm");
+
+      const [row] = await db
+        .select({ c: cases, o: orders })
+        .from(cases)
+        .innerJoin(orders, eq(cases.orderId, orders.id))
+        .where(eq(cases.caseCode, scenario.input.caseId))
+        .limit(1);
+
+      if (row) {
+        const evRows = await db
+          .select()
+          .from(evidenceFiles)
+          .where(
+            and(
+              or(
+                eq(evidenceFiles.caseId, row.c.id),
+                eq(evidenceFiles.orderId, row.o.id)
+              ),
+              ne(evidenceFiles.stage, "PACKING")
+            )
+          )
+          .orderBy(asc(evidenceFiles.uploadedAt));
+
+        scenarioInput = {
+          caseId: row.c.id,
+          orderId: row.o.orderCode,
+          buyerId: row.o.buyerId,
+          sellerId: row.o.sellerId,
+          categoryHint: scenario.input.categoryHint,
+          complaintText: row.c.complaintSummary,
+          initialEvidence: evRows.map((ev) => {
+            const meta = (ev.aiExtractedJson ?? {}) as Record<string, unknown>;
+            return {
+              id: ev.id,
+              stage: ev.stage,
+              mediaType: ev.evidenceType,
+              storagePath: ev.storagePath,
+              mimeType: ev.mimeType,
+              fileSizeBytes: ev.sizeBytes,
+              caption:
+                typeof meta.caption === "string" ? meta.caption : undefined,
+              uploadedBy: "BUYER" as const,
+              uploadedAt: ev.uploadedAt.toISOString(),
+            };
+          }),
+          createdAt: row.c.createdAt.toISOString(),
+        };
+      }
+    }
+
     try {
-      const result = await investigateCase(scenario.input, provider);
+      const result = await investigateCase(scenarioInput, provider);
       printCaseSummary(result.caseFile, result);
 
       const errors = scenario.validate(result);

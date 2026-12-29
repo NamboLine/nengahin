@@ -11,6 +11,7 @@ import {
 type SeedDb = PostgresJsDatabase<typeof schema>;
 
 export interface SeededCommerceIds {
+  allOrderIds: string[];
   ord001: {
     orderId: string;
     twsItemId: string;
@@ -24,6 +25,14 @@ export interface SeededCommerceIds {
     orderId: string;
     ballItemId: string;
   };
+  ord004: {
+    orderId: string;
+    keyboardItemId: string;
+  };
+  ord005: {
+    orderId: string;
+    jacketItemId: string;
+  };
 }
 
 export async function seedCommerce(
@@ -33,91 +42,80 @@ export async function seedCommerce(
   const { buyerId, sellerId } = params;
 
   // =========================================================================
-  // 1. ORDERS (ORD-001, ORD-002, ORD-003 — selaras dengan skenario AI Agent)
+  // 1. ORDERS
+  // - ORD-001..003: 3 skenario demo sengketa aktif
+  // - ORD-004 (DELIVERED, tanpa kasus): siap dipakai Pembeli demo "Buka Komplain Baru"
+  // - ORD-005 (RETURN_IN_TRANSIT, tanpa kasus): siap dipakai Penjual demo "Sengketa Retur"
   // =========================================================================
-  const [ord1] = await db
-    .insert(orders)
-    .values({
+  const orderConfigs = [
+    {
       orderCode: "ORD-001",
-      buyerId,
-      sellerId,
-      status: "IN_DISPUTE",
+      status: "IN_DISPUTE" as const,
       totalAmount: 600000,
       createdAt: new Date("2026-12-20T08:00:00Z"),
-    })
-    .onConflictDoUpdate({
-      target: orders.orderCode,
-      set: {
-        buyerId,
-        sellerId,
-        status: "IN_DISPUTE",
-        totalAmount: 600000,
-        createdAt: new Date("2026-12-20T08:00:00Z"),
-      },
-    })
-    .returning({
-      id: orders.id,
-      orderCode: orders.orderCode,
-      totalAmount: orders.totalAmount,
-      status: orders.status,
-    });
-
-  const [ord2] = await db
-    .insert(orders)
-    .values({
+    },
+    {
       orderCode: "ORD-002",
-      buyerId,
-      sellerId,
-      status: "IN_DISPUTE",
+      status: "IN_DISPUTE" as const,
       totalAmount: 400000,
       createdAt: new Date("2026-12-20T08:00:00Z"),
-    })
-    .onConflictDoUpdate({
-      target: orders.orderCode,
-      set: {
-        buyerId,
-        sellerId,
-        status: "IN_DISPUTE",
-        totalAmount: 400000,
-        createdAt: new Date("2026-12-20T08:00:00Z"),
-      },
-    })
-    .returning({
-      id: orders.id,
-      orderCode: orders.orderCode,
-      totalAmount: orders.totalAmount,
-      status: orders.status,
-    });
-
-  const [ord3] = await db
-    .insert(orders)
-    .values({
+    },
+    {
       orderCode: "ORD-003",
-      buyerId,
-      sellerId,
-      status: "IN_DISPUTE",
+      status: "IN_DISPUTE" as const,
       totalAmount: 250000,
       createdAt: new Date("2026-12-20T08:00:00Z"),
-    })
-    .onConflictDoUpdate({
-      target: orders.orderCode,
-      set: {
+    },
+    {
+      orderCode: "ORD-004",
+      status: "DELIVERED" as const,
+      totalAmount: 550000,
+      createdAt: new Date("2026-12-22T09:00:00Z"),
+    },
+    {
+      orderCode: "ORD-005",
+      status: "RETURN_IN_TRANSIT" as const,
+      totalAmount: 320000,
+      createdAt: new Date("2026-12-19T10:00:00Z"),
+    },
+  ];
+
+  const seededOrders = [];
+  for (const cfg of orderConfigs) {
+    const [ord] = await db
+      .insert(orders)
+      .values({
+        orderCode: cfg.orderCode,
         buyerId,
         sellerId,
-        status: "IN_DISPUTE",
-        totalAmount: 250000,
-        createdAt: new Date("2026-12-20T08:00:00Z"),
-      },
-    })
-    .returning({
-      id: orders.id,
-      orderCode: orders.orderCode,
-      totalAmount: orders.totalAmount,
-      status: orders.status,
-    });
+        status: cfg.status,
+        totalAmount: cfg.totalAmount,
+        createdAt: cfg.createdAt,
+      })
+      .onConflictDoUpdate({
+        target: orders.orderCode,
+        set: {
+          buyerId,
+          sellerId,
+          status: cfg.status,
+          totalAmount: cfg.totalAmount,
+          createdAt: cfg.createdAt,
+        },
+      })
+      .returning({
+        id: orders.id,
+        orderCode: orders.orderCode,
+        totalAmount: orders.totalAmount,
+        status: orders.status,
+      });
 
-  console.log("\nBerhasil seed 3 pesanan demo (orders):");
-  console.table([ord1, ord2, ord3]);
+    seededOrders.push(ord);
+  }
+
+  const [ord1, ord2, ord3, ord4, ord5] = seededOrders;
+
+  console.log("\nBerhasil seed 5 pesanan demo (3 berkasus + 2 bebas kasus):");
+  console.table(seededOrders);
 
   // =========================================================================
   // 2. ORDER ITEMS + LISTING SNAPSHOT (UUID deterministik agar FK tetap stabil)
@@ -137,7 +135,7 @@ export async function seedCommerce(
         title: "Earbuds Wireless Pro",
         description: "TWS Bluetooth 5.3 warna hitam, garansi resmi.",
         attributes: { warna: "Hitam", garansi: "1 Tahun" },
-        imageUrls: ["evidence/ord-001/listing-tws.jpg"],
+        imageUrls: ["evidence/ord-001/packing-weight-600g.png"],
         capturedAt: "2026-12-20T08:00:00Z",
       },
     },
@@ -155,7 +153,7 @@ export async function seedCommerce(
         title: "Powerbank 10000mAh",
         description: "Powerbank total daya 10000mAh fast charging.",
         attributes: { warna: "Putih", garansi: "6 Bulan" },
-        imageUrls: ["evidence/ord-001/listing-powerbank.jpg"],
+        imageUrls: ["evidence/ord-001/packing-weight-600g.png"],
         capturedAt: "2026-12-20T08:00:00Z",
       },
     },
@@ -173,7 +171,7 @@ export async function seedCommerce(
         title: "Sepatu Sneakers",
         description: "Sepatu Sneakers warna hitam ukuran 42.",
         attributes: { warna: "Hitam", ukuran: "42", garansi: "1 Tahun" },
-        imageUrls: ["evidence/ord-002/listing-shoe.jpg"],
+        imageUrls: ["evidence/ord-002/packing-box-sealed.png"],
         capturedAt: "2026-12-20T08:00:00Z",
       },
     },
@@ -191,8 +189,46 @@ export async function seedCommerce(
         title: "Bola Basket",
         description: "Bola Basket Wilson warna cokelat ukuran resmi.",
         attributes: { warna: "Cokelat" },
-        imageUrls: ["evidence/ord-003/listing-basketball.jpg"],
+        imageUrls: ["evidence/ord-003/buyer-blurry-dark.png"],
         capturedAt: "2026-12-20T08:00:00Z",
+      },
+    },
+    {
+      id: "11111111-1111-4111-8111-000000000401",
+      orderId: ord4.id,
+      productName: "Mechanical Keyboard Wireless K68",
+      variant: "Putih - Brown Switch",
+      qty: 1,
+      unitPrice: 550000,
+      unitWeightGrams: 750,
+      listingSnapshot: {
+        listingId: "ITEM-004-A",
+        sku: "KB-K68",
+        title: "Mechanical Keyboard Wireless K68",
+        description:
+          "Keyboard mekanikal wireless 68-key warna putih, tactile brown switch, termasuk dongle 2.4GHz & kabel USB-C.",
+        attributes: { warna: "Putih", switch: "Brown Switch", garansi: "1 Tahun" },
+        imageUrls: ["evidence/ord-004/packing-keyboard-750g.png"],
+        capturedAt: "2026-12-22T09:00:00Z",
+      },
+    },
+    {
+      id: "11111111-1111-4111-8111-000000000501",
+      orderId: ord5.id,
+      productName: "Jaket Windbreaker Outdoor",
+      variant: "Navy - Ukuran L",
+      qty: 1,
+      unitPrice: 320000,
+      unitWeightGrams: 450,
+      listingSnapshot: {
+        listingId: "ITEM-005-A",
+        sku: "JKT-NV-L",
+        title: "Jaket Windbreaker Outdoor",
+        description:
+          "Jaket windbreaker tahan angin & cipratan air warna Navy ukuran L, lengkap dengan tag resmi.",
+        attributes: { warna: "Navy", ukuran: "L", kondisi: "Baru dengan Tag" },
+        imageUrls: [],
+        capturedAt: "2026-12-19T10:00:00Z",
       },
     },
   ];
@@ -216,7 +252,7 @@ export async function seedCommerce(
   }
 
   // =========================================================================
-  // 3. ORDER MESSAGES (Riwayat chat pembeli & penjual sebelum komplain dibuka)
+  // 3. ORDER MESSAGES (Riwayat chat pembeli & penjual)
   // =========================================================================
   const messagesToSeed = [
     {
@@ -247,15 +283,41 @@ export async function seedCommerce(
       id: "22222222-2222-4222-8222-000000000202",
       orderId: ord2.id,
       senderId: sellerId,
-      message: "Siap Kak, Hitam size 42 ready dan langsung kami proses hari ini.",
+      message:
+        "Siap Kak, Hitam size 42 ready dan langsung kami proses hari ini.",
       sentAt: new Date("2026-12-20T09:00:00Z"),
     },
     {
       id: "22222222-2222-4222-8222-000000000301",
       orderId: ord3.id,
       senderId: buyerId,
-      message: "Min bolanya kok kelihatan aneh gini sih, saya minta refund aja.",
+      message:
+        "Min bolanya kok kelihatan aneh gini sih, saya minta refund aja.",
       sentAt: new Date("2026-12-21T12:55:00Z"),
+    },
+    {
+      id: "22222222-2222-4222-8222-000000000401",
+      orderId: ord4.id,
+      senderId: sellerId,
+      message:
+        "Halo Kak, Mechanical Keyboard Wireless K68 warna Putih (Brown Switch) sudah dikirim via AnterAja resi ANT004DEMO ya.",
+      sentAt: new Date("2026-12-22T14:10:00Z"),
+    },
+    {
+      id: "22222222-2222-4222-8222-000000000501",
+      orderId: ord5.id,
+      senderId: buyerId,
+      message:
+        "Min ukuran L ternyata agak kebesaran di saya, saya kirim balik paket returnya lewat J&T resi RET005DEMO ya.",
+      sentAt: new Date("2026-12-21T11:00:00Z"),
+    },
+    {
+      id: "22222222-2222-4222-8222-000000000502",
+      orderId: ord5.id,
+      senderId: sellerId,
+      message:
+        "Kak paket retur RET005DEMO baru sampai di gudang kami tapi kok ringan sekali (cuma 180g) dan isinya kaos bekas, bukan jaket windbreaker kami!",
+      sentAt: new Date("2026-12-23T10:20:00Z"),
     },
   ];
 
@@ -275,103 +337,100 @@ export async function seedCommerce(
   }
 
   // =========================================================================
-  // 4. SHIPMENTS & CHECKPOINTS (Termasuk anomali berat 600g -> 250g di ORD-001)
+  // 4. SHIPMENTS & CHECKPOINTS (OUTBOUND + RETURN pada ORD-005)
   // =========================================================================
-  const [ship1] = await db
-    .insert(shipments)
-    .values({
+  const shipmentConfigs = [
+    {
       orderId: ord1.id,
-      direction: "OUTBOUND",
+      direction: "OUTBOUND" as const,
       trackingNumber: "JNE001DEMO",
       courierName: "JNE Express",
       packedWeightGrams: 600,
-      status: "DELIVERED",
+      status: "DELIVERED" as const,
       shippedAt: new Date("2026-12-20T15:00:00Z"),
       deliveredAt: new Date("2026-12-21T14:00:00Z"),
-    })
-    .onConflictDoUpdate({
-      target: shipments.trackingNumber,
-      set: {
-        orderId: ord1.id,
-        direction: "OUTBOUND",
-        courierName: "JNE Express",
-        packedWeightGrams: 600,
-        status: "DELIVERED",
-        shippedAt: new Date("2026-12-20T15:00:00Z"),
-        deliveredAt: new Date("2026-12-21T14:00:00Z"),
-      },
-    })
-    .returning({
-      id: shipments.id,
-      trackingNumber: shipments.trackingNumber,
-      courierName: shipments.courierName,
-      packedWeightGrams: shipments.packedWeightGrams,
-    });
-
-  const [ship2] = await db
-    .insert(shipments)
-    .values({
+    },
+    {
       orderId: ord2.id,
-      direction: "OUTBOUND",
+      direction: "OUTBOUND" as const,
       trackingNumber: "SCP002DEMO",
       courierName: "SiCepat",
       packedWeightGrams: 600,
-      status: "DELIVERED",
+      status: "DELIVERED" as const,
       shippedAt: new Date("2026-12-20T16:00:00Z"),
       deliveredAt: new Date("2026-12-21T15:00:00Z"),
-    })
-    .onConflictDoUpdate({
-      target: shipments.trackingNumber,
-      set: {
-        orderId: ord2.id,
-        direction: "OUTBOUND",
-        courierName: "SiCepat",
-        packedWeightGrams: 600,
-        status: "DELIVERED",
-        shippedAt: new Date("2026-12-20T16:00:00Z"),
-        deliveredAt: new Date("2026-12-21T15:00:00Z"),
-      },
-    })
-    .returning({
-      id: shipments.id,
-      trackingNumber: shipments.trackingNumber,
-      courierName: shipments.courierName,
-      packedWeightGrams: shipments.packedWeightGrams,
-    });
-
-  const [ship3] = await db
-    .insert(shipments)
-    .values({
+    },
+    {
       orderId: ord3.id,
-      direction: "OUTBOUND",
+      direction: "OUTBOUND" as const,
       trackingNumber: "JNT003DEMO",
       courierName: "J&T Express",
       packedWeightGrams: 500,
-      status: "DELIVERED",
+      status: "DELIVERED" as const,
       shippedAt: new Date("2026-12-20T17:00:00Z"),
       deliveredAt: new Date("2026-12-21T12:00:00Z"),
-    })
-    .onConflictDoUpdate({
-      target: shipments.trackingNumber,
-      set: {
-        orderId: ord3.id,
-        direction: "OUTBOUND",
-        courierName: "J&T Express",
-        packedWeightGrams: 500,
-        status: "DELIVERED",
-        shippedAt: new Date("2026-12-20T17:00:00Z"),
-        deliveredAt: new Date("2026-12-21T12:00:00Z"),
-      },
-    })
-    .returning({
-      id: shipments.id,
-      trackingNumber: shipments.trackingNumber,
-      courierName: shipments.courierName,
-      packedWeightGrams: shipments.packedWeightGrams,
-    });
+    },
+    {
+      orderId: ord4.id,
+      direction: "OUTBOUND" as const,
+      trackingNumber: "ANT004DEMO",
+      courierName: "AnterAja",
+      packedWeightGrams: 750,
+      status: "DELIVERED" as const,
+      shippedAt: new Date("2026-12-22T14:00:00Z"),
+      deliveredAt: new Date("2026-12-23T13:30:00Z"),
+    },
+    {
+      orderId: ord5.id,
+      direction: "OUTBOUND" as const,
+      trackingNumber: "JNE005DEMO",
+      courierName: "JNE Express",
+      packedWeightGrams: 450,
+      status: "DELIVERED" as const,
+      shippedAt: new Date("2026-12-19T15:00:00Z"),
+      deliveredAt: new Date("2026-12-20T16:00:00Z"),
+    },
+    {
+      orderId: ord5.id,
+      direction: "RETURN" as const,
+      trackingNumber: "RET005DEMO",
+      courierName: "J&T Express",
+      packedWeightGrams: 180,
+      status: "DELIVERED" as const,
+      shippedAt: new Date("2026-12-21T13:00:00Z"),
+      deliveredAt: new Date("2026-12-23T09:45:00Z"),
+    },
+  ];
+
+  const seededShipments = [];
+  for (const sc of shipmentConfigs) {
+    const [sh] = await db
+      .insert(shipments)
+      .values(sc)
+      .onConflictDoUpdate({
+        target: shipments.trackingNumber,
+        set: {
+          orderId: sc.orderId,
+          direction: sc.direction,
+          courierName: sc.courierName,
+          packedWeightGrams: sc.packedWeightGrams,
+          status: sc.status,
+          shippedAt: sc.shippedAt,
+          deliveredAt: sc.deliveredAt,
+        },
+      })
+      .returning({
+        id: shipments.id,
+        trackingNumber: shipments.trackingNumber,
+      });
+
+    seededShipments.push(sh);
+  }
+
+  const [ship1, ship2, ship3, ship4, ship5Out, ship5Ret] = seededShipments;
 
   const checkpointsToSeed = [
-    // ORD-001 (JNE001DEMO): 600g -> menyusut jadi 250g di Hub Transit Bekasi!
+    // ORD-001 (JNE001DEMO): 600g -> menyusut jadi 250g di Hub Transit Bekasi
     {
       id: "33333333-3333-4333-8333-000000000101",
       shipmentId: ship1.id,
@@ -397,7 +456,7 @@ export async function seedCommerce(
       recordedAt: new Date("2026-12-21T14:00:00Z"),
     },
 
-    // ORD-002 (SCP002DEMO): konsisten 600g dari awal sampai akhir
+    // ORD-002 (SCP002DEMO): konsisten 600g
     {
       id: "33333333-3333-4333-8333-000000000201",
       shipmentId: ship2.id,
@@ -440,6 +499,60 @@ export async function seedCommerce(
       weightGrams: 500,
       recordedAt: new Date("2026-12-21T12:00:00Z"),
     },
+
+    // ORD-004 (ANT004DEMO): konsisten 750g
+    {
+      id: "33333333-3333-4333-8333-000000000401",
+      shipmentId: ship4.id,
+      hubName: "Drop Point Jakarta Pusat",
+      status: "PICKED_UP",
+      weightGrams: 750,
+      recordedAt: new Date("2026-12-22T14:00:00Z"),
+    },
+    {
+      id: "33333333-3333-4333-8333-000000000402",
+      shipmentId: ship4.id,
+      hubName: "Alamat Pembeli Tangerang Selatan",
+      status: "DELIVERED",
+      weightGrams: 750,
+      recordedAt: new Date("2026-12-23T13:30:00Z"),
+    },
+
+    // ORD-005 OUTBOUND (JNE005DEMO): 450g utuh sampai pembeli
+    {
+      id: "33333333-3333-4333-8333-000000000501",
+      shipmentId: ship5Out.id,
+      hubName: "Drop Point Bandung",
+      status: "PICKED_UP",
+      weightGrams: 450,
+      recordedAt: new Date("2026-12-19T15:00:00Z"),
+    },
+    {
+      id: "33333333-3333-4333-8333-000000000502",
+      shipmentId: ship5Out.id,
+      hubName: "Alamat Pembeli Jakarta",
+      status: "DELIVERED",
+      weightGrams: 450,
+      recordedAt: new Date("2026-12-20T16:00:00Z"),
+    },
+
+    // ORD-005 RETURN (RET005DEMO): pembeli kirim balik cuma seberat 180g!
+    {
+      id: "33333333-3333-4333-8333-000000000503",
+      shipmentId: ship5Ret.id,
+      hubName: "Drop Point Jakarta (Retur Pembeli)",
+      status: "PICKED_UP",
+      weightGrams: 180,
+      recordedAt: new Date("2026-12-21T13:00:00Z"),
+    },
+    {
+      id: "33333333-3333-4333-8333-000000000504",
+      shipmentId: ship5Ret.id,
+      hubName: "Gudang Penjual Bandung",
+      status: "DELIVERED",
+      weightGrams: 180,
+      recordedAt: new Date("2026-12-23T09:45:00Z"),
+    },
   ];
 
   for (const cp of checkpointsToSeed) {
@@ -459,10 +572,11 @@ export async function seedCommerce(
   }
 
   console.log(
-    `Berhasil seed ${itemsToSeed.length} item pesanan, ${messagesToSeed.length} pesan chat, 3 pengiriman, dan ${checkpointsToSeed.length} checkpoint kurir.`
+    `Berhasil seed ${itemsToSeed.length} item pesanan, ${messagesToSeed.length} pesan chat, ${seededShipments.length} pengiriman, dan ${checkpointsToSeed.length} checkpoint kurir.`
   );
 
   return {
+    allOrderIds: seededOrders.map((o) => o.id),
     ord001: {
       orderId: ord1.id,
       twsItemId: "11111111-1111-4111-8111-000000000101",
@@ -475,6 +589,14 @@ export async function seedCommerce(
     ord003: {
       orderId: ord3.id,
       ballItemId: "11111111-1111-4111-8111-000000000301",
+    },
+    ord004: {
+      orderId: ord4.id,
+      keyboardItemId: "11111111-1111-4111-8111-000000000401",
+    },
+    ord005: {
+      orderId: ord5.id,
+      jacketItemId: "11111111-1111-4111-8111-000000000501",
     },
   };
 }

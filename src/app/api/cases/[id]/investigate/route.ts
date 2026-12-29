@@ -248,7 +248,6 @@ export async function POST(
       detailsJson: {
         runId: activeRun.id,
         triggeredByRole: user.role,
-        ip,
       },
     });
 

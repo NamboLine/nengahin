@@ -1,10 +1,11 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
 import {
   auditLogs,
   caseFacts,
+  caseFiles,
   cases,
   factResponseEnum,
   factResponses,
@@ -88,6 +89,28 @@ export async function POST(
       return NextResponse.json(
         { error: "Fakta tidak ditemukan pada kasus ini.", code: "FACT_NOT_FOUND" },
         { status: 404 }
+      );
+    }
+
+    // Hanya fakta dari berkas kasus terbaru yang boleh ditanggapi. Tanpa ini, mengubah
+    // satu tanggapan lama setelah investigasi ulang bisa meloloskan kasus ke Gate 2
+    // padahal fakta baru belum ditinjau kedua pihak.
+    const [latestCaseFile] = await db
+      .select({ runId: caseFiles.runId, version: caseFiles.version })
+      .from(caseFiles)
+      .where(eq(caseFiles.caseId, caseRecord.id))
+      .orderBy(desc(caseFiles.version))
+      .limit(1);
+
+    if (!latestCaseFile || latestCaseFile.runId !== factRow.runId) {
+      return NextResponse.json(
+        {
+          error:
+            "Fakta ini berasal dari investigasi lama. Muat ulang kasus dan tanggapi fakta pada berkas terbaru.",
+          code: "STALE_FACT",
+          latestVersion: latestCaseFile?.version ?? null,
+        },
+        { status: 409 }
       );
     }
 

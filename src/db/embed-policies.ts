@@ -3,14 +3,12 @@ import { config } from "dotenv";
 import { eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import {
-  embedPolicyDocument,
-  getEmbeddingModelName,
-} from "../lib/agent/rag";
 import * as schema from "./schema";
 import { policyChunks } from "./schema";
 
+// Muat .env.local terlebih dahulu SEBELUM dynamic import modul yang mengakses `@/db`
 config({ path: ".env.local" });
+config();
 
 async function embedPolicies() {
   const connectionString = process.env.DATABASE_URL;
@@ -24,6 +22,10 @@ async function embedPolicies() {
       "LLM_API_KEY belum diatur di .env.local. Isi API key Gemini untuk mengisi vektor policy_chunks."
     );
   }
+
+  const { embedPolicyDocument, getEmbeddingModelName } = await import(
+    "../lib/agent/rag"
+  );
 
   const forceAll = process.argv.includes("--force");
   const ai = new GoogleGenAI({ apiKey });
@@ -88,7 +90,11 @@ async function embedPolicies() {
   }
 }
 
-embedPolicies().catch((error) => {
-  console.error("Gagal menjalankan embed-policies:", error);
-  process.exit(1);
-});
+embedPolicies()
+  .then(() => {
+    process.exit(0);
+  })
+  .catch((error) => {
+    console.error("Gagal menjalankan embed-policies:", error);
+    process.exit(1);
+  });

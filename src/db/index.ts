@@ -14,7 +14,14 @@ const globalForDb = globalThis as unknown as {
 
 // WAJIB prepare: false karena pakai Supabase Transaction Pooler (port 6543)
 const client =
-  globalForDb.pgClient ?? postgres(connectionString, { prepare: false });
+  globalForDb.pgClient ??
+  postgres(connectionString, {
+    prepare: false,
+    max: 10,
+    idle_timeout: 20,
+    max_lifetime: 300,
+    connect_timeout: 15,
+  });
 
 if (process.env.NODE_ENV !== "production") {
   globalForDb.pgClient = client;
