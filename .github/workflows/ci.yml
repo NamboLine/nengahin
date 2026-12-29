@@ -46,4 +46,5 @@ jobs:
           SUPABASE_URL: "https://example.supabase.co"
           SUPABASE_SERVICE_ROLE_KEY: "ci-dummy-key"
           SUPABASE_STORAGE_BUCKET: "evidence"
+          AUTH_SECRET: "ci-dummy-auth-secret-minimum-32-characters"
         run: npm run build
