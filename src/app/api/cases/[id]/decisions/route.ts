@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, gt, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
@@ -35,41 +35,80 @@ const CreateDecisionSchema = z.object({
   requestedFromRole: z.enum(["BUYER", "SELLER"]).optional(),
 });
 
+export interface AlignmentEvaluationParams {
+  recommendation: string;
+  recommendedAmount: number | null;
+  decision: DecisionType;
+  resolvedRefundAmount: number | null;
+  fileCourierClaim: boolean;
+}
+
 /**
  * Mengevaluasi secara deterministik apakah keputusan Moderator selaras
- * dengan rekomendasi pada berkas kasus agen (mendukung kode rekomendasi
- * dari AI Agent maupun enum keputusan DB).
+ * dengan rekomendasi tindakan, status klaim kurir, DAN nominal `recommendedAmount`
+ * pada berkas kasus terbaru agen.
  */
 export function evaluateRecommendationAlignment(
-  recommendation: string,
-  decision: DecisionType,
-  fileCourierClaim: boolean
+  params: AlignmentEvaluationParams
 ): boolean {
-  const rec = recommendation.trim().toUpperCase();
+  const rec = params.recommendation.trim().toUpperCase();
 
+  let actionMatches = false;
   switch (rec) {
     case "COURIER_CLAIM_AND_REFUND":
-      return (
-        (decision === "FULL_REFUND" || decision === "PARTIAL_REFUND") &&
-        fileCourierClaim
-      );
+      actionMatches =
+        (params.decision === "FULL_REFUND" ||
+          params.decision === "PARTIAL_REFUND") &&
+        params.fileCourierClaim === true;
+      break;
     case "REFUND_BUYER":
     case "FULL_REFUND":
-      return decision === "FULL_REFUND";
+      actionMatches =
+        params.decision === "FULL_REFUND" && !params.fileCourierClaim;
+      break;
     case "PARTIAL_REFUND":
-      return decision === "PARTIAL_REFUND";
+      actionMatches =
+        params.decision === "PARTIAL_REFUND" && !params.fileCourierClaim;
+      break;
     case "RETURN_AND_REFUND":
-      return decision === "FULL_REFUND" || decision === "RESEND";
+      actionMatches =
+        (params.decision === "FULL_REFUND" || params.decision === "RESEND") &&
+        !params.fileCourierClaim;
+      break;
     case "RESEND":
-      return decision === "RESEND";
+      actionMatches =
+        params.decision === "RESEND" && !params.fileCourierClaim;
+      break;
     case "RELEASE_TO_SELLER":
     case "REJECT":
-      return decision === "REJECT";
+      actionMatches =
+        params.decision === "REJECT" && !params.fileCourierClaim;
+      break;
     case "REQUEST_MORE_EVIDENCE":
-      return decision === "REQUEST_MORE_EVIDENCE";
+      actionMatches = params.decision === "REQUEST_MORE_EVIDENCE";
+      break;
     default:
-      return rec === decision;
+      actionMatches = rec === params.decision;
+      break;
   }
+
+  if (!actionMatches) {
+    return false;
+  }
+
+  // Jika keputusan mencairkan dana (FULL_REFUND / PARTIAL_REFUND) dan berkas kasus
+  // mencantumkan nominal rekomendasi, nominal keputusan wajib sama persis.
+  if (
+    (params.decision === "FULL_REFUND" ||
+      params.decision === "PARTIAL_REFUND") &&
+    params.recommendedAmount !== null
+  ) {
+    if (params.resolvedRefundAmount !== params.recommendedAmount) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 export async function POST(
@@ -162,17 +201,109 @@ export async function POST(
       );
     }
 
-    // 3. Pastikan berkas kasus (caseFileId) milik kasus yang sama
-    const [targetCaseFile] = await db
-      .select()
-      .from(caseFiles)
-      .where(
-        and(
-          eq(caseFiles.id, payload.caseFileId),
-          eq(caseFiles.caseId, caseRecord.id)
+    // 3. Pastikan Gate 2 tidak melompati investigasi maupun Gate 1 (kecuali tenggat Gate 1 sudah lewat)
+    const now = new Date();
+    let gate1ExpiredAutoAdvanced = false;
+    let evidenceDeadlineExpired = false;
+
+    if (
+      caseRecord.status === "OPEN" ||
+      caseRecord.status === "INVESTIGATING"
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Kasus belum selesai diselidiki agen dan belum melewati tahap konfirmasi fakta (Gate 1).",
+          code: "CASE_NOT_READY_FOR_DECISION",
+          currentStatus: caseRecord.status,
+        },
+        { status: 409 }
+      );
+    }
+
+    if (caseRecord.status === "GATE_1_REVIEW") {
+      const isGate1Expired =
+        caseRecord.gate1DueAt !== null &&
+        now.getTime() >= caseRecord.gate1DueAt.getTime();
+
+      if (!isGate1Expired) {
+        return NextResponse.json(
+          {
+            error:
+              "Gate 2 belum terbuka: kasus masih berada di tahap konfirmasi fakta (Gate 1) dan tenggat waktu belum berakhir.",
+            code: "GATE_1_STILL_ACTIVE",
+            gate1DueAt: caseRecord.gate1DueAt?.toISOString() ?? null,
+          },
+          { status: 409 }
+        );
+      }
+
+      gate1ExpiredAutoAdvanced = true;
+    }
+
+    if (
+      caseRecord.status === "AWAITING_EVIDENCE" &&
+      payload.decision !== "REQUEST_MORE_EVIDENCE"
+    ) {
+      const activeRequests = await db
+        .select({ id: evidenceRequests.id, dueAt: evidenceRequests.dueAt })
+        .from(evidenceRequests)
+        .where(
+          and(
+            eq(evidenceRequests.caseId, caseRecord.id),
+            eq(evidenceRequests.status, "PENDING"),
+            gt(evidenceRequests.dueAt, now)
+          )
         )
-      )
-      .limit(1);
+        .limit(1);
+
+      if (activeRequests.length > 0) {
+        return NextResponse.json(
+          {
+            error:
+              "Kasus masih menunggu unggahan bukti tambahan dari pihak terkait sebelum tenggat waktu berakhir.",
+            code: "AWAITING_PARTY_EVIDENCE",
+            pendingDueAt: activeRequests[0].dueAt.toISOString(),
+          },
+          { status: 409 }
+        );
+      }
+
+      evidenceDeadlineExpired = true;
+    }
+
+    // 4. Pastikan berkas kasus (caseFileId) milik kasus ini DAN merupakan versi terbaru
+    const [targetCaseFileRows, latestCaseFileRows] = await Promise.all([
+      db
+        .select()
+        .from(caseFiles)
+        .where(
+          and(
+            eq(caseFiles.id, payload.caseFileId),
+            eq(caseFiles.caseId, caseRecord.id)
+          )
+        )
+        .limit(1),
+      db
+        .select()
+        .from(caseFiles)
+        .where(eq(caseFiles.caseId, caseRecord.id))
+        .orderBy(desc(caseFiles.version))
+        .limit(1),
+    ]);
+
+    const targetCaseFile = targetCaseFileRows[0];
+    const latestCaseFile = latestCaseFileRows[0];
+
+    if (!latestCaseFile) {
+      return NextResponse.json(
+        {
+          error: "Kasus belum memiliki berkas hasil investigasi agen.",
+          code: "CASE_NOT_INVESTIGATED",
+        },
+        { status: 409 }
+      );
+    }
 
     if (!targetCaseFile) {
       return NextResponse.json(
@@ -184,30 +315,19 @@ export async function POST(
       );
     }
 
-    // 4. Evaluasi kesesuaian rekomendasi & wajibkan overrideReason jika menyimpang
-    const followedRecommendation = evaluateRecommendationAlignment(
-      targetCaseFile.recommendation,
-      payload.decision,
-      payload.fileCourierClaim
-    );
-
-    const cleanedOverrideReason = payload.overrideReason?.trim() || null;
-    if (
-      !followedRecommendation &&
-      (!cleanedOverrideReason || cleanedOverrideReason.length < 10)
-    ) {
+    if (targetCaseFile.id !== latestCaseFile.id) {
       return NextResponse.json(
         {
-          error:
-            "Moderator wajib mengisi alasan tertulis (overrideReason minimal 10 karakter) apabila keputusan menyimpang dari rekomendasi agen.",
-          code: "OVERRIDE_REASON_REQUIRED",
-          agentRecommendation: targetCaseFile.recommendation,
+          error: `Keputusan wajib mengacu pada berkas kasus versi terbaru (v${latestCaseFile.version}), bukan versi lama (v${targetCaseFile.version}).`,
+          code: "STALE_CASE_FILE",
+          latestCaseFileId: latestCaseFile.id,
+          latestVersion: latestCaseFile.version,
         },
-        { status: 400 }
+        { status: 409 }
       );
     }
 
-    // 5. Validasi nominal refund & instruksi bukti tambahan
+    // 5. Validasi nominal refund & instruksi bukti tambahan terlebih dahulu
     let resolvedRefundAmount: number | null = null;
     if (payload.decision === "FULL_REFUND") {
       resolvedRefundAmount = orderRecord.totalAmount;
@@ -244,6 +364,32 @@ export async function POST(
       }
     }
 
+    // 6. Evaluasi kesesuaian rekomendasi (tindakan + klaim kurir + nominal) & wajibkan overrideReason jika menyimpang
+    const followedRecommendation = evaluateRecommendationAlignment({
+      recommendation: targetCaseFile.recommendation,
+      recommendedAmount: targetCaseFile.recommendedAmount,
+      decision: payload.decision,
+      resolvedRefundAmount,
+      fileCourierClaim: payload.fileCourierClaim,
+    });
+
+    const cleanedOverrideReason = payload.overrideReason?.trim() || null;
+    if (
+      !followedRecommendation &&
+      (!cleanedOverrideReason || cleanedOverrideReason.length < 10)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Moderator wajib mengisi alasan tertulis (overrideReason minimal 10 karakter) apabila keputusan atau nominal refund menyimpang dari rekomendasi agen.",
+          code: "OVERRIDE_REASON_REQUIRED",
+          agentRecommendation: targetCaseFile.recommendation,
+          agentRecommendedAmount: targetCaseFile.recommendedAmount,
+        },
+        { status: 400 }
+      );
+    }
+
     const isFinal = payload.decision !== "REQUEST_MORE_EVIDENCE";
     const [outboundShipment] = await db
       .select()
@@ -256,8 +402,34 @@ export async function POST(
       )
       .limit(1);
 
-    // 6. Eksekusi keputusan + Sandbox Actions + Audit Log + Notifikasi secara atomik
+    // 7. Eksekusi keputusan + Sandbox Actions + Audit Log + Notifikasi secara atomik
     const txResult = await db.transaction(async (tx) => {
+      if (gate1ExpiredAutoAdvanced) {
+        await tx.insert(auditLogs).values({
+          caseId: caseRecord.id,
+          actorType: "SYSTEM",
+          actorId: null,
+          action: "GATE1_EXPIRED_AUTO_ADVANCE",
+          detailsJson: {
+            gate1DueAt: caseRecord.gate1DueAt?.toISOString() ?? null,
+            advancedAt: now.toISOString(),
+          },
+        });
+      }
+
+      if (evidenceDeadlineExpired) {
+        await tx
+          .update(evidenceRequests)
+          .set({ status: "EXPIRED" })
+          .where(
+            and(
+              eq(evidenceRequests.caseId, caseRecord.id),
+              eq(evidenceRequests.status, "PENDING"),
+              lte(evidenceRequests.dueAt, now)
+            )
+          );
+      }
+
       const [insertedDecision] = await tx
         .insert(caseDecisions)
         .values({
@@ -275,7 +447,6 @@ export async function POST(
         .returning();
 
       const executedSandboxActions = [];
-      const now = new Date();
 
       if (!isFinal) {
         const targetRole = payload.requestedFromRole ?? "BUYER";
@@ -324,7 +495,6 @@ export async function POST(
           },
         });
       } else {
-        // Eksekusi Sandbox Refund Payout jika keputusan melibatkan refund
         if (
           payload.decision === "FULL_REFUND" ||
           payload.decision === "PARTIAL_REFUND"
@@ -358,7 +528,6 @@ export async function POST(
           executedSandboxActions.push(payoutAction);
         }
 
-        // Eksekusi Sandbox Courier Claim jika klaim kurir diaktifkan
         if (payload.fileCourierClaim) {
           const claimRef = `SBX-CLM-${now.getTime()}-${randomBytes(3)
             .toString("hex")
@@ -446,11 +615,13 @@ export async function POST(
           action: "GATE2_DECISION_EXECUTED",
           detailsJson: {
             decisionId: insertedDecision.id,
+            caseFileVersion: targetCaseFile.version,
             decision: payload.decision,
             refundAmount: resolvedRefundAmount,
             fileCourierClaim: payload.fileCourierClaim,
             followedRecommendation,
             agentRecommendation: targetCaseFile.recommendation,
+            agentRecommendedAmount: targetCaseFile.recommendedAmount,
             overrideReason: cleanedOverrideReason,
             sandboxExternalRefs: executedSandboxActions.map(
               (a) => a.externalRef

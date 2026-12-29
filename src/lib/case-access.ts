@@ -1,7 +1,50 @@
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { cases, orders, users } from "@/db/schema";
-import { AuthError, type SessionUser } from "@/lib/auth";
+import { cases, evidenceStageEnum, orders, users } from "@/db/schema";
+import { AuthError, type SessionUser, type UserRole } from "@/lib/auth";
+
+type EvidenceStage = (typeof evidenceStageEnum.enumValues)[number];
+
+const BUYER_ALLOWED_EVIDENCE_STAGES: readonly EvidenceStage[] = [
+  "RECEIVING",
+  "RETURN_SENT",
+];
+
+const SELLER_ALLOWED_EVIDENCE_STAGES: readonly EvidenceStage[] = [
+  "LISTING",
+  "PACKING",
+  "SHIPPING",
+  "RETURN_RECEIVED",
+];
+
+/**
+ * Mencegah spoofing tahap bukti:
+ * - BUYER hanya boleh mengunggah bukti tahap penerimaan (RECEIVING) atau pengiriman retur (RETURN_SENT).
+ * - SELLER hanya boleh mengunggah bukti tahap LISTING, PACKING, SHIPPING, atau penerimaan retur (RETURN_RECEIVED).
+ * - MODERATOR diizinkan seluruh tahap untuk keperluan moderasi.
+ */
+export function assertEvidenceStageAllowedForRole(
+  role: UserRole,
+  stage: EvidenceStage
+): void {
+  if (role === "MODERATOR") {
+    return;
+  }
+  if (role === "BUYER" && !BUYER_ALLOWED_EVIDENCE_STAGES.includes(stage)) {
+    throw new AuthError(
+      403,
+      "FORBIDDEN",
+      `Pembeli tidak diizinkan mengunggah bukti pada tahap ${stage}. Gunakan RECEIVING atau RETURN_SENT.`
+    );
+  }
+  if (role === "SELLER" && !SELLER_ALLOWED_EVIDENCE_STAGES.includes(stage)) {
+    throw new AuthError(
+      403,
+      "FORBIDDEN",
+      `Penjual tidak diizinkan mengunggah bukti pada tahap ${stage}.`
+    );
+  }
+}
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

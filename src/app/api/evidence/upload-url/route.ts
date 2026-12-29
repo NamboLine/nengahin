@@ -1,14 +1,18 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { evidenceTypeEnum } from "@/db/schema";
+import { evidenceStageEnum, evidenceTypeEnum } from "@/db/schema";
 import {
   ALLOWED_EVIDENCE_MIME_TYPES,
   MAX_IMAGE_BYTES,
   MAX_MEDIA_BYTES,
 } from "@/lib/agent/guardrails";
 import { isAuthError, requireUser, toAuthErrorResponse } from "@/lib/auth";
-import { assertOrderAccess, findOrderByIdOrCode } from "@/lib/case-access";
+import {
+  assertEvidenceStageAllowedForRole,
+  assertOrderAccess,
+  findOrderByIdOrCode,
+} from "@/lib/case-access";
 import { EVIDENCE_BUCKET, supabaseAdmin } from "@/lib/supabase";
 
 const CreateUploadUrlSchema = z
@@ -22,6 +26,7 @@ const CreateUploadUrlSchema = z
       }),
     sizeBytes: z.number().int().positive(),
     evidenceType: z.enum(evidenceTypeEnum.enumValues),
+    stage: z.enum(evidenceStageEnum.enumValues).optional(),
   })
   .superRefine((val, ctx) => {
     const isImage = val.mimeType.startsWith("image/");
@@ -72,6 +77,9 @@ export async function POST(request: Request) {
     }
 
     assertOrderAccess(user, order);
+    if (parsed.data.stage) {
+      assertEvidenceStageAllowedForRole(user.role, parsed.data.stage);
+    }
 
     const safeFileName = parsed.data.fileName
       .replace(/[^a-zA-Z0-9._-]/g, "_")

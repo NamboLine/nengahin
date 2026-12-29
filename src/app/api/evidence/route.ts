@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import {
   auditLogs,
+  cases,
   evidenceFiles,
   evidenceRequests,
   evidenceStageEnum,
@@ -18,6 +19,7 @@ import {
 } from "@/lib/agent/guardrails";
 import { isAuthError, requireUser, toAuthErrorResponse } from "@/lib/auth";
 import {
+  assertEvidenceStageAllowedForRole,
   assertOrderAccess,
   findCaseWithOrderByIdOrCode,
   findOrderByIdOrCode,
@@ -101,6 +103,37 @@ export async function POST(request: Request) {
     }
 
     assertOrderAccess(user, order);
+    assertEvidenceStageAllowedForRole(user.role, parsed.data.stage);
+
+    if (
+      user.role === "BUYER" &&
+      (parsed.data.sellerNotes !== undefined ||
+        parsed.data.recordedWeightGrams !== undefined)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Pembeli tidak diizinkan mengisi metadata pengepakan penjual (sellerNotes / recordedWeightGrams).",
+          code: "PACKING_METADATA_FORBIDDEN",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (
+      parsed.data.stage !== "PACKING" &&
+      (parsed.data.sellerNotes !== undefined ||
+        parsed.data.recordedWeightGrams !== undefined)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Metadata sellerNotes dan recordedWeightGrams hanya berlaku untuk bukti tahap PACKING.",
+          code: "INVALID_STAGE_METADATA",
+        },
+        { status: 400 }
+      );
+    }
 
     const orderSlug = order.orderCode.toLowerCase().replace(/[^a-z0-9-]/g, "-");
     const validPrefixes = [`orders/${orderSlug}/`, `evidence/${orderSlug}/`];
@@ -208,6 +241,29 @@ export async function POST(request: Request) {
           .update(evidenceRequests)
           .set({ status: "FULFILLED" })
           .where(eq(evidenceRequests.id, parsed.data.requestId));
+
+        const remainingPending = await tx
+          .select({ id: evidenceRequests.id })
+          .from(evidenceRequests)
+          .where(
+            and(
+              eq(evidenceRequests.caseId, resolvedCaseId),
+              eq(evidenceRequests.status, "PENDING")
+            )
+          )
+          .limit(1);
+
+        if (remainingPending.length === 0) {
+          await tx
+            .update(cases)
+            .set({ status: "OPEN" })
+            .where(
+              and(
+                eq(cases.id, resolvedCaseId),
+                eq(cases.status, "AWAITING_EVIDENCE")
+              )
+            );
+        }
 
         const counterpartyId =
           user.id === order.buyerId ? order.sellerId : order.buyerId;

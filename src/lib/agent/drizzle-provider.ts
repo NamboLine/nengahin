@@ -195,6 +195,7 @@ export class DrizzleAgentDataProvider implements AgentDataProvider {
       return null;
     }
 
+    // Hanya terima bukti tahap PACKING yang diunggah oleh penjual resmi pesanan ini (defense-in-depth)
     const [packingFiles, outboundRows] = await Promise.all([
       db
         .select()
@@ -202,7 +203,8 @@ export class DrizzleAgentDataProvider implements AgentDataProvider {
         .where(
           and(
             eq(evidenceFiles.orderId, order.id),
-            eq(evidenceFiles.stage, "PACKING")
+            eq(evidenceFiles.stage, "PACKING"),
+            eq(evidenceFiles.uploadedById, order.sellerId)
           )
         )
         .orderBy(asc(evidenceFiles.uploadedAt)),
