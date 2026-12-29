@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { unstable_rethrow } from "next/navigation";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { users } from "@/db/schema";
@@ -9,15 +10,15 @@ import {
 } from "@/lib/auth";
 
 export async function GET() {
-  try {
-    const sessionUser = await getCurrentUser();
-    if (!sessionUser) {
-      return NextResponse.json(
-        { authenticated: false, user: null },
-        { status: 200 }
-      );
-    }
+  const sessionUser = await getCurrentUser();
+  if (!sessionUser) {
+    return NextResponse.json(
+      { authenticated: false, user: null },
+      { status: 200 }
+    );
+  }
 
+  try {
     const [dbUser] = await db
       .select({
         id: users.id,
@@ -51,6 +52,7 @@ export async function GET() {
       { status: 200 }
     );
   } catch (error) {
+    unstable_rethrow(error);
     console.error("[GET /api/auth/me] Error:", error);
     return NextResponse.json(
       { error: "Gagal memuat sesi pengguna.", code: "INTERNAL_ERROR" },

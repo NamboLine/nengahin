@@ -99,13 +99,13 @@ Tiga skenario utama yang disiapkan untuk demonstrasi dan pengujian mandiri (*smo
 
 ## Demo Credentials
 
-> *Akan diisi setelah seed data dan autentikasi peran selesai.*
+Seluruh akun demo menggunakan data sintetis (atau dapat langsung diakses lewat fitur **1-Click Demo Role Switcher** `POST /api/auth/demo`):
 
-| Peran | Email | Password |
-| --- | --- | --- |
-| Moderator (Pusat Resolusi) | `[TBD]` | `[TBD]` |
-| Pembeli | `[TBD]` | `[TBD]` |
-| Penjual | `[TBD]` | `[TBD]` |
+| Peran | Nama | Email | Password |
+| --- | --- | --- | --- |
+| Moderator (Pusat Resolusi) | Moderator Demo | `moderator@nengahin.demo` | `demo1234` |
+| Pembeli | Pembeli Demo | `buyer@nengahin.demo` | `demo1234` |
+| Penjual (Toko Demo Nengahin) | Penjual Demo | `seller@nengahin.demo` | `demo1234` |
 
 ---
 
