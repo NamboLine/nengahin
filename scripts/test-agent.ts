@@ -276,7 +276,7 @@ async function main() {
 
     let scenarioInput = scenario.input;
     if (useDb) {
-      // Pada mode --db, baca bukti RECEIVING asli (PNG di Supabase Storage + caption netral) dari PostgreSQL!
+      // Pada mode --db, baca bukti RECEIVING (foto di Supabase Storage + caption netral) dari PostgreSQL!
       const { db } = await import("../src/db");
       const { cases, evidenceFiles, orders } = await import("../src/db/schema");
       const { and, asc, eq, ne, or } = await import("drizzle-orm");

@@ -211,7 +211,7 @@ export async function seedCases(
   }
 
   // =========================================================================
-  // 3. EVIDENCE FILES (Mengacu pada file PNG asli di Supabase Storage + caption netral)
+  // 3. EVIDENCE FILES (Mengacu pada foto sintetis di Supabase Storage + caption netral)
   // =========================================================================
   const ev1Pack = assets["EV-001-PACK-1"];
   const ev1Buy1 = assets["EV-001-BUYER-1"];
@@ -237,6 +237,7 @@ export async function seedCases(
       sha256: ev1Pack.sha256,
       aiExtractedJson: {
         externalRefId: "EV-001-PACK-1",
+        isSynthetic: true,
         caption: "Foto paket di atas timbangan digital sebelum diserahkan ke kurir.",
         sellerNotes: "Pesanan sudah dikemas dan ditimbang sebelum pickup kurir.",
         recordedWeightGrams: 600,
@@ -256,6 +257,7 @@ export async function seedCases(
       sha256: ev1Buy1.sha256,
       aiExtractedJson: {
         externalRefId: "EV-001-BUYER-1",
+        isSynthetic: true,
         caption: "Foto kondisi isi dus saat baru dibuka di rumah.",
       },
       uploadedAt: new Date("2026-12-21T14:30:00Z"),
@@ -273,6 +275,7 @@ export async function seedCases(
       sha256: ev1Buy2.sha256,
       aiExtractedJson: {
         externalRefId: "EV-001-BUYER-2",
+        isSynthetic: true,
         caption: "Foto stiker resi dan bagian lakban paket.",
       },
       uploadedAt: new Date("2026-12-21T14:31:00Z"),
@@ -292,6 +295,7 @@ export async function seedCases(
       sha256: ev2Pack.sha256,
       aiExtractedJson: {
         externalRefId: "EV-002-PACK-1",
+        isSynthetic: true,
         caption: "Foto paket dus sepatu siap dikirim ke kurir.",
         sellerNotes: "Sepatu sudah dikemas dalam dus.",
         recordedWeightGrams: 600,
@@ -311,6 +315,7 @@ export async function seedCases(
       sha256: ev2Buy1.sha256,
       aiExtractedJson: {
         externalRefId: "EV-002-BUYER-1",
+        isSynthetic: true,
         caption: "Foto sepatu dan tag ukuran di lidah sepatu yang saya terima.",
       },
       uploadedAt: new Date("2026-12-21T15:30:00Z"),
@@ -328,6 +333,7 @@ export async function seedCases(
       sha256: ev2Buy2.sha256,
       aiExtractedJson: {
         externalRefId: "EV-002-BUYER-2",
+        isSynthetic: true,
         caption: "Foto label pengiriman pada bagian luar dus.",
       },
       uploadedAt: new Date("2026-12-21T15:31:00Z"),
@@ -347,6 +353,7 @@ export async function seedCases(
       sha256: ev3Buy1.sha256,
       aiExtractedJson: {
         externalRefId: "EV-003-BUYER-1",
+        isSynthetic: true,
         caption: "Foto barang yang sampai.",
       },
       uploadedAt: new Date("2026-12-21T13:00:00Z"),
@@ -366,6 +373,7 @@ export async function seedCases(
       sha256: ev4Pack.sha256,
       aiExtractedJson: {
         externalRefId: "EV-004-PACK-1",
+        isSynthetic: true,
         caption: "Foto timbangan paket keyboard sebelum diserahkan ke kurir.",
         sellerNotes: "Unit keyboard K68 sudah ditimbang sebelum pickup.",
         recordedWeightGrams: 750,
@@ -409,7 +417,7 @@ export async function seedCases(
   }
 
   console.log(
-    `Berhasil seed ${caseItemsToSeed.length} case_items dan ${evidenceToSeed.length} evidence_files ber-PNG asli.`
+    `Berhasil seed ${caseItemsToSeed.length} case_items dan ${evidenceToSeed.length} evidence_files berfoto sintetis.`
   );
 
   return [case1, case2, case3];

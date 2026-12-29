@@ -113,7 +113,7 @@ async function seed() {
 
     await seedPolicies(db);
 
-    // Generate & upload 8 foto PNG bukti asli ke bucket Supabase Storage `evidence`
+    // Upload 8 foto bukti sintetis ke bucket Supabase Storage `evidence`
     const assets = buildDemoEvidenceAssets();
     if (!process.argv.includes("--skip-upload")) {
       await uploadDemoEvidenceAssets(supabaseAdmin, evidenceBucket, assets);
@@ -131,7 +131,7 @@ async function seed() {
     });
 
     console.log(
-      "\nSeluruh data demo Nengahin (5 pesanan, 3 kasus reset bersih, & 8 foto PNG di Storage) berhasil di-seed!"
+      "\nSeluruh data demo Nengahin (5 pesanan, 3 kasus reset bersih, & 8 foto bukti di Storage) berhasil di-seed!"
     );
   } finally {
     await client.end();
