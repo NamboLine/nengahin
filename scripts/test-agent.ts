@@ -253,11 +253,14 @@ async function main() {
     process.exit(1);
   }
 
-  const {
-    investigateCase,
-    MockAgentDataProvider,
-    DrizzleAgentDataProvider,
-  } = await import("../src/lib/agent");
+  const { investigateCase } = await import("../src/lib/agent/loop");
+  const { MockAgentDataProvider } = await import(
+    "../src/lib/agent/mock-provider"
+  );
+  const DrizzleAgentDataProvider = useDb
+    ? (await import("../src/lib/agent/drizzle-provider"))
+        .DrizzleAgentDataProvider
+    : null;
 
   console.log(
     `Mode Data Provider: ${useDb ? "DrizzleAgentDataProvider (Supabase PostgreSQL)" : "MockAgentDataProvider (In-Memory)"}`
@@ -270,9 +273,10 @@ async function main() {
     console.log(scenario.name);
     console.log("============================================================");
 
-    const provider: AgentDataProvider = useDb
-      ? new DrizzleAgentDataProvider()
-      : new MockAgentDataProvider();
+    const provider: AgentDataProvider =
+      useDb && DrizzleAgentDataProvider
+        ? new DrizzleAgentDataProvider()
+        : new MockAgentDataProvider();
 
     let scenarioInput = scenario.input;
     if (useDb) {
