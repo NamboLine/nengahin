@@ -1,4 +1,11 @@
-import { GoogleGenAI, type Part } from "@google/genai";
+import {
+  GoogleGenAI,
+  FunctionCallingConfigMode,
+  type Content,
+  type FunctionCall,
+  type FunctionDeclaration,
+  type Part,
+} from "@google/genai";
 import { z } from "zod";
 import {
   AgentGuardrailError,
@@ -232,6 +239,67 @@ export async function generateStructured<TSchema extends z.ZodType>(
       }
 
       return validated.data;
+    }
+  );
+}
+
+export interface GenerateWithToolsOptions {
+  systemInstruction?: string;
+  contents: Content[];
+  functionDeclarations: FunctionDeclaration[];
+  toolMode?: FunctionCallingConfigMode;
+  temperature?: number;
+  timeoutMs?: number;
+}
+
+export interface ToolTurnOutput {
+  /** Content asli dari model (wajib diteruskan utuh ke giliran berikutnya termasuk thoughtSignature). */
+  modelContent: Content | null;
+  text: string | null;
+  functionCalls: FunctionCall[];
+}
+
+/**
+ * Memanggil Gemini API dalam mode native Function Calling (Tool Calling) multi-turn.
+ * Mendukung fallback otomatis (429/503) dan batas timeout per langkah.
+ */
+export async function generateWithTools(
+  options: GenerateWithToolsOptions
+): Promise<GenerateResult<ToolTurnOutput>> {
+  const config = getAgentConfig();
+  const client = getGenAIClient();
+
+  return callWithFallback(
+    "generateWithTools",
+    options.timeoutMs ?? config.stepTimeoutMs,
+    async (model) => {
+      const response = await client.models.generateContent({
+        model,
+        contents: options.contents,
+        config: {
+          systemInstruction: options.systemInstruction,
+          temperature: options.temperature ?? 0.1,
+          tools: [{ functionDeclarations: options.functionDeclarations }],
+          toolConfig: options.toolMode
+            ? {
+                functionCallingConfig: {
+                  mode: options.toolMode,
+                },
+              }
+            : undefined,
+        },
+      });
+
+      const modelContent = response.candidates?.[0]?.content ?? null;
+      const functionCalls = response.functionCalls ?? [];
+      const text =
+        functionCalls.length > 0 ? null : (response.text?.trim() || null);
+
+      return {
+        modelContent,
+        text,
+        functionCalls,
+      };
     }
   );
 }
