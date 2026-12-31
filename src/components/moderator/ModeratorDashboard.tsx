@@ -9,10 +9,7 @@ import type {
   DecisionType,
 } from "@/types/moderator";
 
-const STATUS_META: Record<
-  CaseStatus,
-  { label: string; badgeClass: string }
-> = {
+const STATUS_META: Record<CaseStatus, { label: string; badgeClass: string }> = {
   OPEN: {
     label: "Baru Masuk",
     badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
@@ -179,13 +176,18 @@ export default function ModeratorDashboard() {
   }, []);
 
   useEffect(() => {
-    loadCases();
+    const timer = setTimeout(() => {
+      void loadCases();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadCases]);
 
   useEffect(() => {
-    if (selectedCaseId) {
-      loadCaseDetail(selectedCaseId);
-    }
+    if (!selectedCaseId) return;
+    const timer = setTimeout(() => {
+      void loadCaseDetail(selectedCaseId);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [selectedCaseId, loadCaseDetail]);
 
   const filteredCases = useMemo(() => {
@@ -338,7 +340,7 @@ export default function ModeratorDashboard() {
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={loadCases}
+              onClick={() => void loadCases()}
               className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Muat Ulang
@@ -810,7 +812,10 @@ export default function ModeratorDashboard() {
                           </h3>
                           <ul className="mt-2 space-y-2 text-sm text-emerald-950">
                             {detail.decisions.map((d) => (
-                              <li key={d.id} className="rounded-lg bg-white p-3">
+                              <li
+                                key={d.id}
+                                className="rounded-lg bg-white p-3"
+                              >
                                 <div className="flex items-center justify-between">
                                   <span className="font-semibold">
                                     {d.decision}
