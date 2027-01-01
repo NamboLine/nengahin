@@ -21,7 +21,9 @@ function LoginForm() {
     if (nextPath && nextPath.startsWith("/")) {
       return nextPath;
     }
-    return role === "MODERATOR" ? "/moderator" : "/dashboard";
+    if (role === "MODERATOR") return "/moderator";
+    if (role === "SELLER") return "/seller";
+    return "/buyer";
   }
 
   async function handleEmailLogin(e: React.FormEvent) {
@@ -95,7 +97,7 @@ function LoginForm() {
             NengahIn
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Masuk ke pusat resolusi sengketa
+            Pusat Resolusi Sengketa
           </p>
         </div>
 
