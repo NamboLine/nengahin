@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   CaseDetail,
@@ -75,6 +76,7 @@ function formatDateTime(iso: string | null | undefined) {
 }
 
 export default function ModeratorDashboard() {
+  const router = useRouter();
   const [cases, setCases] = useState<CaseListItem[]>([]);
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [detail, setDetail] = useState<CaseDetail | null>(null);
@@ -314,6 +316,12 @@ export default function ModeratorDashboard() {
     }
   }
 
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login");
+    router.refresh();
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       {/* Header */}
@@ -332,22 +340,22 @@ export default function ModeratorDashboard() {
                 NengahIn
               </h1>
               <p className="text-xs text-slate-500">
-                Meja Kerja Moderator • Pusat Resolusi
+                Pusat Resolusi Sengketa
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => void loadCases()}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Muat Ulang
-            </button>
             <div className="hidden rounded-full bg-blue-50 px-3 py-1.5 text-xs font-medium text-[#0B3D78] sm:block">
               Mode Moderator
             </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Keluar
+            </button>
           </div>
         </div>
       </header>
