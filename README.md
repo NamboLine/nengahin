@@ -4,13 +4,15 @@
 
 Nengahin adalah aplikasi web (PWA) yang membantu tim pusat resolusi marketplace menyelesaikan sengketa komplain pembeli dan penjual secara objektif, transparan, dan dapat dipertanggungjawabkan. Agen AI menelusuri bukti lintas titik — mulai dari *listing*, pengepakan, pengiriman, penerimaan, hingga retur — lalu menyusun berkas kasus terstruktur sementara keputusan akhir tetap berada di tangan moderator manusia (*human-in-the-loop*).
 
+> **Aplikasi live:** https://nengahin.vercel.app
+>
 > Dikembangkan oleh **Tim Nambo Line** (Universitas Indonesia) untuk **Tech League 2026 — Cabang Software Development** (*"Agentic Era: Human-AI Collaboration in the Digital Economy"*).
 
 ---
 
 ## Key Features
 
-- **Penyelidikan Kasus Otomatis (*Custom Agent Loop*):** Agen memecah komplain menjadi sub-tugas dinamis (`parse_complaint`, `query_order_db`, `get_listing_snapshot`, `get_packing_evidence`, `track_shipment_api`, `check_return_policy_rag`, `compare_evidence`) dan menyusun ulang rencana (*adaptive replanning*) saat menemukan kontradiksi data.
+- **Penyelidikan Kasus Otomatis (*Custom Agent Loop*):** Agen memakai *function calling* Gemini untuk memilih alat di setiap langkah (`parse_complaint`, `query_order_db`, `get_listing_snapshot`, `get_packing_evidence`, `track_shipment_api`, `check_return_policy_rag`, `compare_evidence`) dan menyusun ulang rencana (*adaptive replanning*) saat menemukan kontradiksi data.
 - **Permintaan Bukti Spesifik:** Jika bukti belum memadai, agen memanggil `request_evidence()` dengan permintaan terarah sesuai jenis sengketa (mis. foto seluruh isi paket dan label resi).
 - **Berkas Kasus Transparan (*Explainable Case File*):** Menyajikan kronologi, perbandingan bukti lintas titik, dugaan titik masalah, tingkat keyakinan, dan rekomendasi. Jika bukti tidak cukup, agen jujur menampilkan status **"Belum Bisa Dipastikan"**.
 - **Dua Gerbang Kendali Manusia (*Human-in-the-Loop*):**
@@ -23,23 +25,22 @@ Nengahin adalah aplikasi web (PWA) yang membantu tim pusat resolusi marketplace 
 
 ## Tech Stack
 
-*(Akan diperbarui beserta versi final saat implementasi selesai)*
-
 | Lapisan | Teknologi |
 | --- | --- |
-| Frontend (PWA) | Next.js & TypeScript *(in progress)* |
-| Backend / API | Next.js Route Handlers / TypeScript *(in progress)* |
-| Basis Data & Storage | PostgreSQL + Object Storage *(in progress)* |
-| Agen AI (LLM & Vision) | Gemini API (`gemini-3.5-flash-lite` dengan fallback `gemini-3.1-flash-lite`) — *custom agent loop* |
-| Hosting / Deployment | Vercel *(planned)* |
+| Frontend (PWA) | Next.js 16.5.3 (App Router), React 19.3.1, TypeScript 5.9.3, Tailwind CSS 4.3.3 |
+| Backend / API | Next.js Route Handlers, validasi Zod 4.6.7, sesi JWT dengan `jose` 6.3.1 |
+| Basis Data & Storage | Supabase PostgreSQL + `pgvector`, Drizzle ORM 0.45.4, Supabase Storage (bucket privat) |
+| Agen AI (LLM & Vision) | Gemini API lewat `@google/genai` 3.12.0: `gemini-3.5-flash-lite` dengan fallback `gemini-3.1-flash-lite`, *native function calling* dengan *custom agent loop* |
+| RAG Kebijakan | `gemini-embedding-001` (768 dimensi) + pencarian *cosine* `pgvector`, dengan fallback kata kunci |
+| Hosting & CI | Vercel, GitHub Actions |
 
 ---
 
 ## System Prerequisites
 
-- Node.js `>= 20.x` (disarankan LTS / `24.x`)
-- `npm` atau package manager kompatibel
-- PostgreSQL instance (lokal atau *managed*)
+- Node.js `>= 22.13` (versi 22 LTS dipakai di CI)
+- `npm`
+- Project Supabase (PostgreSQL dengan ekstensi `vector`, dan Storage)
 - API key Google AI Studio (Gemini API)
 
 ---
@@ -62,28 +63,80 @@ cp .env.example .env.local
 | `LLM_API_KEY` | API key Gemini (khusus server-side, jangan gunakan prefix `NEXT_PUBLIC_`) |
 | `LLM_MODEL` | Model LLM utama (default: `gemini-3.5-flash-lite`) |
 | `LLM_FALLBACK_MODEL` | Model cadangan saat terjadi *rate limit* (`429`) (default: `gemini-3.1-flash-lite`) |
+| `EMBEDDING_MODEL` | Model embedding untuk RAG kebijakan (default: `gemini-embedding-001`) |
 | `AGENT_MAX_STEPS` | Batas maksimum iterasi *custom agent loop* (default: `8`) |
 | `RATE_LIMIT_PER_HOUR` | Batas permintaan investigasi agen per jam per IP (default: `20`) |
+| `AUTH_SECRET` | Kunci penanda tangan sesi JWT, minimal 32 karakter acak |
+| `ALLOW_DEMO_LOGIN` | Isi `false` untuk mematikan login demo satu klik (default: aktif) |
 
 ---
 
 ## Getting Started
 
-> *Repository ini baru diinisialisasi. Langkah instalasi dan migrasi database akan dilengkapi seiring pengembangan aplikasi.*
+**1. Clone dan pasang dependensi**
 
 ```bash
-# 1. Clone repositori
 git clone https://github.com/NamboLine/nengahin.git
 cd nengahin
-
-# 2. Siapkan environment variables
-cp .env.example .env.local
-# Edit .env.local dan isi kredensial Anda
-
-# 3. Instalasi dependensi & jalankan aplikasi (akan diperbarui)
-# npm install
-# npm run dev
+npm ci
 ```
+
+**2. Siapkan Supabase**
+
+- Aktifkan ekstensi `vector` lewat SQL Editor:
+
+  ```sql
+  create extension if not exists vector;
+  ```
+
+- Buat bucket Storage **privat** bernama `evidence`.
+
+**3. Siapkan environment variables**
+
+```bash
+cp .env.example .env.local
+```
+
+Isi `.env.local` sesuai tabel di atas. `AUTH_SECRET` bisa dibuat dengan:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+**4. Buat tabel dan isi data demo**
+
+```bash
+npx drizzle-kit push
+npm run db:seed
+npm run db:embed-policies
+```
+
+`db:seed` bisa dijalankan berulang kali. Perintah ini **menghapus** kasus, keputusan, dan bukti tambahan pada pesanan demo `ORD-001` sampai `ORD-005`, lalu mengembalikannya ke kondisi awal.
+
+**5. Jalankan aplikasi**
+
+```bash
+npm run dev
+```
+
+Buka http://localhost:3000/login, lalu pilih salah satu akun demo.
+
+**6. Uji agen (opsional)**
+
+```bash
+npx tsx scripts/test-agent.ts        # data tiruan di memori
+npx tsx scripts/test-agent.ts --db   # data demo dan foto dari Supabase
+```
+
+Kedua perintah memanggil Gemini API, jadi `LLM_API_KEY` wajib terisi.
+
+### Otomasi GitHub Actions
+
+| Workflow | Fungsi |
+| --- | --- |
+| `ci.yml` | Type check, lint, dan build di setiap pull request dan push ke `main` |
+| `keep-alive.yml` | Ping `/api/health` setiap 2 hari |
+| `reset-demo-data.yml` | Mengembalikan data demo setiap hari pukul 03.17 WIB. Butuh secret `DIRECT_URL`, `SUPABASE_URL`, dan `SUPABASE_SERVICE_ROLE_KEY` di repositori |
 
 ---
 
