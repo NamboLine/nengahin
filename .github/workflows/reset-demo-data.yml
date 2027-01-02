@@ -1,0 +1,49 @@
+name: Reset Demo Data
+
+# Mengembalikan pesanan, kasus, dan bukti demo ke kondisi awal supaya setiap
+# penguji mendapat skenario yang utuh. Jangan jalankan manual saat demo berlangsung.
+on:
+  schedule:
+    - cron: "17 20 * * *" # Setiap hari pukul 03.17 WIB (20.17 UTC)
+  workflow_dispatch:
+
+concurrency:
+  group: reset-demo-data
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DIRECT_URL: ${{ secrets.DIRECT_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_STORAGE_BUCKET: evidence
+    steps:
+      - name: Check required secrets
+        run: |
+          for name in DIRECT_URL SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name belum diatur di Settings > Secrets and variables > Actions."
+              exit 1
+            fi
+          done
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Reset and seed demo data
+        run: npm run db:seed
